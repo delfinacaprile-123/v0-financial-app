@@ -699,6 +699,10 @@ function mapMovimientoToRow(input: MovimientoInput) {
 }
 
 export async function createMovimientoCaja(input: MovimientoInput) {
+  if (input.tipo === 'egreso' && !input.categoria) {
+    throw new Error('Elegí una categoría')
+  }
+
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 

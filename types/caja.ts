@@ -2,12 +2,28 @@ export type TipoMovimiento = 'ingreso' | 'egreso' | 'transferencia'
 export type PersonaCaja = 'secretaria' | 'mama'
 
 // Categorias/etiquetas opcionales para clasificar y filtrar movimientos
-export type CategoriaMovimiento = 'pago_profesores' | 'pago_cuotas' | 'el_social_tv' | 'pago_modelos'
+export type CategoriaMovimiento =
+  | 'pago_profesores'
+  | 'pago_cuotas'
+  | 'el_social_tv'
+  | 'pago_modelos'
+  | 'sueldos'
+  | 'graduacion'
+  | 'gastos_menores'
+  | 'impuestos_servicios'
+  | 'insumos'
+  | 'otros'
 export const CATEGORIA_LABELS: Record<CategoriaMovimiento, string> = {
   pago_profesores: 'Pago profesores',
   pago_cuotas: 'Pago cuotas',
   el_social_tv: 'El Social TV',
   pago_modelos: 'Pago a modelos',
+  sueldos: 'Sueldos',
+  graduacion: 'Graduación',
+  gastos_menores: 'Gastos menores: cadetería, café, Uber',
+  impuestos_servicios: 'Impuestos y servicios',
+  insumos: 'Insumos y materiales',
+  otros: 'Otros',
 }
 
 export interface Movimiento {

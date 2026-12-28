@@ -93,6 +93,11 @@ export function MovimientoModal({
       return
     }
 
+    if (tipo === 'egreso' && categoria === 'ninguna') {
+      toast.error('Elegí una categoría')
+      return
+    }
+
     if (!validateSaldo()) {
       return
     }
@@ -247,13 +252,20 @@ export function MovimientoModal({
 
           {tipo !== 'transferencia' && (
             <div className="space-y-2">
-              <Label className="text-[#888888]">Categoria (opcional)</Label>
-              <Select value={categoria} onValueChange={(v) => setCategoria(v as CategoriaMovimiento | 'ninguna')}>
+              <Label className="text-[#888888]">
+                Categoria {tipo === 'egreso' ? '(obligatoria)' : '(opcional)'}
+              </Label>
+              <Select
+                value={categoria === 'ninguna' && tipo === 'egreso' ? '' : categoria}
+                onValueChange={(v) => setCategoria(v as CategoriaMovimiento | 'ninguna')}
+              >
                 <SelectTrigger className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]">
-                  <SelectValue />
+                  <SelectValue placeholder={tipo === 'egreso' ? 'Elegí una categoría' : 'Sin categoria'} />
                 </SelectTrigger>
                 <SelectContent className="bg-[#1A1A1A] border-[#2A2A2A]">
-                  <SelectItem value="ninguna" className="text-[#E5E5E5]">Sin categoria</SelectItem>
+                  {tipo !== 'egreso' && (
+                    <SelectItem value="ninguna" className="text-[#E5E5E5]">Sin categoria</SelectItem>
+                  )}
                   {(Object.keys(CATEGORIA_LABELS) as CategoriaMovimiento[]).map((key) => (
                     <SelectItem key={key} value={key} className="text-[#E5E5E5]">
                       {CATEGORIA_LABELS[key]}
