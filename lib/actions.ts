@@ -2,6 +2,19 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import {
+  CATEGORIA_CAJA_POR_CONCEPTO,
+  CONCEPTOS_DESFILE,
+  TIPOS_MOVIMIENTO_DESFILE,
+  UNIDADES_DESFILE,
+  type ActionResult,
+  type Desfile,
+  type DesfileConTotales,
+  type DesfileDetalle,
+  type DesfileInput,
+  type MovimientoDesfile,
+  type MovimientoDesfileInput,
+} from '@/types/desfiles'
 
 // PostgREST corta cada consulta a 1000 filas sin avisar. Este helper pagina con
 // .range() hasta recibir una pagina incompleta y devuelve todo concatenado.
@@ -736,6 +749,329 @@ export async function deleteMovimientoCaja(id: string) {
   
   if (error) throw error
   revalidatePath('/caja')
+}
+
+// ============ DESFILES ============
+
+const FECHA_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === '23505') {
+    return 'Ya existe un desfile con ese nombre'
+  }
+  if (error instanceof Error && error.message) return error.message
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message: unknown }).message)
+  }
+  return fallback
+}
+
+function mapDesfileRow(row: any): Desfile {
+  return {
+    id: row.id,
+    nombre: row.nombre,
+    fecha: row.fecha ?? null,
+    unidad: row.unidad,
+    cliente: row.cliente ?? null,
+    notas: row.notas ?? null,
+    created_at: row.created_at,
+  }
+}
+
+function sumarTotales(rows: { tipo: string; monto: unknown }[]) {
+  let ingresos = 0
+  let egresos = 0
+  for (const r of rows) {
+    const monto = Number(r.monto) || 0
+    if (r.tipo === 'ingreso') ingresos += monto
+    else if (r.tipo === 'egreso') egresos += monto
+  }
+  return { ingresos, egresos, resultado: ingresos - egresos }
+}
+
+export async function getDesfilesConTotales(): Promise<DesfileConTotales[]> {
+  const supabase = await createClient()
+
+  const [desfileRows, cajaRows, movRows] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabase
+        .from('desfiles')
+        .select('*')
+        .order('fecha', { ascending: false })
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('caja')
+        .select('id, tipo, monto, desfile')
+        .not('desfile', 'is', null)
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('desfile_movimientos')
+        .select('id, desfile_id, tipo, monto')
+        .order('id')
+        .range(from, to)
+    ),
+  ])
+
+  const cajaPorNombre = new Map<string, { tipo: string; monto: unknown }[]>()
+  for (const row of cajaRows as any[]) {
+    const lista = cajaPorNombre.get(row.desfile) ?? []
+    lista.push(row)
+    cajaPorNombre.set(row.desfile, lista)
+  }
+  const movsPorDesfile = new Map<string, { tipo: string; monto: unknown }[]>()
+  for (const row of movRows as any[]) {
+    const lista = movsPorDesfile.get(row.desfile_id) ?? []
+    lista.push(row)
+    movsPorDesfile.set(row.desfile_id, lista)
+  }
+
+  return (desfileRows as any[]).map((row) => {
+    const desfile = mapDesfileRow(row)
+    const totales = sumarTotales([
+      ...(cajaPorNombre.get(desfile.nombre) ?? []),
+      ...(movsPorDesfile.get(desfile.id) ?? []),
+    ])
+    return { ...desfile, ...totales }
+  })
+}
+
+export async function getDesfileDetalle(id: string): Promise<DesfileDetalle | null> {
+  const supabase = await createClient()
+
+  const { data: row, error } = await supabase
+    .from('desfiles')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error || !row) return null
+  const desfile = mapDesfileRow(row)
+
+  const [cajaRows, movRows] = await Promise.all([
+    fetchAllRows((from, to) =>
+      supabase
+        .from('caja')
+        .select('id, tipo, monto, descripcion, fecha, created_at')
+        .eq('desfile', desfile.nombre)
+        .in('tipo', ['ingreso', 'egreso'])
+        .order('fecha', { ascending: false })
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from('desfile_movimientos')
+        .select('*')
+        .eq('desfile_id', id)
+        .order('fecha', { ascending: false })
+        .order('id')
+        .range(from, to)
+    ),
+  ])
+
+  const deCaja: MovimientoDesfile[] = (cajaRows as any[]).map((r) => ({
+    id: r.id,
+    origen: 'caja',
+    tipo: r.tipo,
+    concepto: null,
+    descripcion: r.descripcion ?? null,
+    monto: Number(r.monto) || 0,
+    fecha: r.fecha,
+  }))
+  const fueraDeCaja: MovimientoDesfile[] = (movRows as any[]).map((r) => ({
+    id: r.id,
+    origen: 'fuera_de_caja',
+    tipo: r.tipo,
+    concepto: r.concepto ?? null,
+    descripcion: r.descripcion ?? null,
+    monto: Number(r.monto) || 0,
+    fecha: r.fecha,
+  }))
+
+  const movimientos = [...deCaja, ...fueraDeCaja].sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0))
+
+  return { desfile, movimientos, ...sumarTotales(movimientos) }
+}
+
+function validarDesfileInput(input: DesfileInput) {
+  const nombre = input.nombre?.trim()
+  if (!nombre) return { error: 'El nombre es obligatorio' as const }
+  if (!UNIDADES_DESFILE.includes(input.unidad)) return { error: 'Elegí una unidad' as const }
+  if (!input.fecha || !FECHA_REGEX.test(input.fecha)) return { error: 'La fecha no es válida' as const }
+  return {
+    values: {
+      nombre,
+      fecha: input.fecha,
+      unidad: input.unidad,
+      cliente: input.cliente?.trim() || null,
+      notas: input.notas?.trim() || null,
+    },
+  }
+}
+
+export async function createDesfile(input: DesfileInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ok: false, error: 'Tenés que iniciar sesión' }
+
+    const parsed = validarDesfileInput(input)
+    if ('error' in parsed) return { ok: false, error: parsed.error as string }
+
+    const { data, error } = await supabase
+      .from('desfiles')
+      .insert({ ...parsed.values, created_by: user.id })
+      .select('id')
+      .single()
+
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo crear el desfile') }
+    revalidatePath('/desfiles')
+    return { ok: true, data: { id: data.id } }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo crear el desfile') }
+  }
+}
+
+export async function updateDesfile(id: string, input: DesfileInput): Promise<ActionResult> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ok: false, error: 'Tenés que iniciar sesión' }
+
+    const parsed = validarDesfileInput(input)
+    if ('error' in parsed) return { ok: false, error: parsed.error as string }
+
+    const { data: actual, error: errActual } = await supabase
+      .from('desfiles')
+      .select('nombre')
+      .eq('id', id)
+      .maybeSingle()
+    if (errActual || !actual) return { ok: false, error: 'No se encontró el desfile' }
+
+    const { error } = await supabase.from('desfiles').update(parsed.values).eq('id', id)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar el desfile') }
+
+    // Los movimientos de caja se vinculan por nombre: si cambia, hay que mantenerlos asociados.
+    if (actual.nombre !== parsed.values.nombre) {
+      const { error: errCaja } = await supabase
+        .from('caja')
+        .update({ desfile: parsed.values.nombre })
+        .eq('desfile', actual.nombre)
+      if (errCaja) {
+        return { ok: false, error: 'Se renombró el desfile pero no se pudieron actualizar sus movimientos de Caja' }
+      }
+      revalidatePath('/caja')
+    }
+
+    revalidatePath('/desfiles')
+    revalidatePath(`/desfiles/${id}`)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar el desfile') }
+  }
+}
+
+export async function deleteDesfile(id: string): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin') return { ok: false, error: 'Solo un admin puede eliminar desfiles' }
+
+    const supabase = await createClient()
+    const { error: errMovs } = await supabase.from('desfile_movimientos').delete().eq('desfile_id', id)
+    if (errMovs) return { ok: false, error: errorMessage(errMovs, 'No se pudieron eliminar los movimientos') }
+
+    const { error } = await supabase.from('desfiles').delete().eq('id', id)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo eliminar el desfile') }
+
+    revalidatePath('/desfiles')
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo eliminar el desfile') }
+  }
+}
+
+// Carga un movimiento del desfile en UNA sola tabla: caja (si pasó por Caja) o desfile_movimientos.
+export async function createMovimientoDesfile(input: MovimientoDesfileInput): Promise<ActionResult> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ok: false, error: 'Tenés que iniciar sesión' }
+
+    if (!TIPOS_MOVIMIENTO_DESFILE.includes(input.tipo)) return { ok: false, error: 'Tipo inválido' }
+    if (!CONCEPTOS_DESFILE.includes(input.concepto)) return { ok: false, error: 'Elegí un concepto' }
+    const monto = Number(input.monto)
+    if (!Number.isFinite(monto) || monto <= 0) return { ok: false, error: 'El monto debe ser mayor a 0' }
+    if (!input.fecha || !FECHA_REGEX.test(input.fecha)) return { ok: false, error: 'La fecha no es válida' }
+
+    const { data: desfile, error: errDesfile } = await supabase
+      .from('desfiles')
+      .select('id, nombre, unidad')
+      .eq('id', input.desfileId)
+      .maybeSingle()
+    if (errDesfile || !desfile) return { ok: false, error: 'No se encontró el desfile' }
+
+    const descripcion = input.descripcion?.trim() || ''
+
+    if (input.pasoPorCaja) {
+      if (input.enPoderDe !== 'secretaria' && input.enPoderDe !== 'mama') {
+        return { ok: false, error: 'Elegí en poder de quién está el dinero' }
+      }
+      await createMovimientoCaja({
+        tipo: input.tipo,
+        monto,
+        enPoderDe: input.enPoderDe,
+        descripcion: descripcion ? `${input.concepto} — ${descripcion}` : input.concepto,
+        categoria: input.tipo === 'egreso' ? CATEGORIA_CAJA_POR_CONCEPTO[input.concepto] : null,
+        unidad: desfile.unidad,
+        desfile: desfile.nombre,
+        fecha: input.fecha,
+      })
+    } else {
+      const { error } = await supabase.from('desfile_movimientos').insert({
+        desfile_id: desfile.id,
+        tipo: input.tipo,
+        concepto: input.concepto,
+        descripcion: descripcion || null,
+        monto,
+        fecha: input.fecha,
+        registrado_por: user.id,
+      })
+      if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar el movimiento') }
+    }
+
+    revalidatePath('/desfiles')
+    revalidatePath(`/desfiles/${desfile.id}`)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar el movimiento') }
+  }
+}
+
+export async function deleteMovimientoDesfile(id: string, desfileId: string): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin') return { ok: false, error: 'Solo un admin puede eliminar movimientos' }
+
+    const supabase = await createClient()
+    const { error } = await supabase
+      .from('desfile_movimientos')
+      .delete()
+      .eq('id', id)
+      .eq('desfile_id', desfileId)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo eliminar el movimiento') }
+
+    revalidatePath('/desfiles')
+    revalidatePath(`/desfiles/${desfileId}`)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo eliminar el movimiento') }
+  }
 }
 
 export async function getSaldosCaja() {

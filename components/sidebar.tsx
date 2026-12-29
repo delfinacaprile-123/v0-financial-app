@@ -10,6 +10,7 @@ import {
   Wallet, 
   Receipt,
   CalendarDays,
+  Sparkles,
   Settings,
   LogOut
 } from 'lucide-react'
@@ -23,7 +24,16 @@ interface SidebarProps {
   solicitudesCount?: number
 }
 
-const navItems = [
+interface NavItem {
+  name: string
+  href: string
+  icon: typeof Wallet
+  color: string
+  badgeKey?: string
+  adminOnly?: boolean
+}
+
+const navItems: { section: string; items: NavItem[] }[] = [
   {
     section: 'General',
     items: [
@@ -44,6 +54,7 @@ const navItems = [
     items: [
       { name: 'Caja Nativa', href: '/caja', icon: Wallet, color: '#C9A96E' },
       { name: 'Gastos', href: '/gastos', icon: Receipt, color: '#C9A96E' },
+      { name: 'Desfiles', href: '/desfiles', icon: Sparkles, color: '#B09EC9' },
     ]
   },
   {
