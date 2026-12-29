@@ -26,6 +26,14 @@ export const CATEGORIA_LABELS: Record<CategoriaMovimiento, string> = {
   otros: 'Otros',
 }
 
+export type UnidadMovimiento = 'academia' | 'agencia' | 'social_tv' | 'general'
+export const UNIDAD_LABELS: Record<UnidadMovimiento, string> = {
+  academia: 'Academia',
+  agencia: 'Agencia',
+  social_tv: 'Social TV',
+  general: 'General',
+}
+
 export interface Movimiento {
   id: string
   fecha: string
@@ -35,6 +43,8 @@ export interface Movimiento {
   enPoderDe: PersonaCaja
   // Etiqueta opcional (ej: "Pago profesores")
   categoria?: CategoriaMovimiento | null
+  unidad?: string | null
+  desfile?: string | null
   // Para transferencias
   de?: PersonaCaja
   para?: PersonaCaja

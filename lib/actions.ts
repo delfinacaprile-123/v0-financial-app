@@ -665,6 +665,8 @@ export interface MovimientoInput {
   para?: 'secretaria' | 'mama'
   descripcion?: string
   categoria?: string | null
+  unidad?: string | null
+  desfile?: string | null
   fecha: string
 }
 
@@ -694,6 +696,8 @@ function mapMovimientoToRow(input: MovimientoInput) {
     en_poder_de: normalizePersona(personaCruda),
     descripcion: input.descripcion ?? null,
     categoria: isTransfer ? null : (input.categoria ?? null),
+    unidad: isTransfer ? null : (input.unidad || null),
+    desfile: isTransfer ? null : (input.desfile?.trim() || null),
     fecha: input.fecha,
   }
 }

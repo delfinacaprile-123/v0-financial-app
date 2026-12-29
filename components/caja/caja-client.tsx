@@ -22,8 +22,8 @@ import { es } from 'date-fns/locale'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { MovimientoModal } from './movimiento-modal'
 import { toast } from 'sonner'
-import type { Movimiento, TipoMovimiento, PersonaCaja, SaldoPersona, ResumenMensual } from '@/types/caja'
-import { CATEGORIA_LABELS } from '@/types/caja'
+import type { Movimiento, TipoMovimiento, PersonaCaja, SaldoPersona, ResumenMensual, UnidadMovimiento } from '@/types/caja'
+import { CATEGORIA_LABELS, UNIDAD_LABELS } from '@/types/caja'
 
 interface CajaClientProps {
   initialMovimientos: Movimiento[]
@@ -55,6 +55,14 @@ export function CajaClient({ initialMovimientos }: CajaClientProps) {
   const router = useRouter()
 
   // Calcular saldos
+  const desfilesExistentes = useMemo(() => {
+    const nombres = new Set<string>()
+    for (const m of movimientos) {
+      if (m.desfile) nombres.add(m.desfile)
+    }
+    return Array.from(nombres).sort((a, b) => a.localeCompare(b, 'es'))
+  }, [movimientos])
+
   const calcularSaldos = useMemo(() => {
     let saldoSecretaria = 0
     let saldoMama = 0
@@ -208,6 +216,8 @@ export function CajaClient({ initialMovimientos }: CajaClientProps) {
       para: data.para,
       descripcion: data.descripcion,
       categoria: data.categoria ?? null,
+      unidad: data.unidad ?? null,
+      desfile: data.desfile ?? null,
       fecha: data.fecha,
     }
 
@@ -494,6 +504,26 @@ export function CajaClient({ initialMovimientos }: CajaClientProps) {
                               {CATEGORIA_LABELS[mov.categoria]}
                             </Badge>
                           )}
+                          {(mov.unidad || mov.desfile) && (
+                            <div className="flex flex-wrap gap-1">
+                              {mov.unidad && (
+                                <Badge
+                                  variant="outline"
+                                  className="w-fit border-[#2A2A2A] text-[#888888] text-xs"
+                                >
+                                  {UNIDAD_LABELS[mov.unidad as UnidadMovimiento] ?? mov.unidad}
+                                </Badge>
+                              )}
+                              {mov.desfile && (
+                                <Badge
+                                  variant="outline"
+                                  className="w-fit border-[#2A2A2A] text-[#888888] text-xs"
+                                >
+                                  {mov.desfile}
+                                </Badge>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell className="text-right font-medium">
@@ -727,6 +757,7 @@ export function CajaClient({ initialMovimientos }: CajaClientProps) {
         onOpenChange={setModalOpen}
         onSave={handleSaveMovimiento}
         movimiento={movimientoEditar}
+        desfilesExistentes={desfilesExistentes}
         saldoSecretaria={calcularSaldos.saldoSecretaria}
         saldoMama={calcularSaldos.saldoMama}
       />

@@ -9,14 +9,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
-import type { Movimiento, TipoMovimiento, PersonaCaja, CategoriaMovimiento } from '@/types/caja'
-import { CATEGORIA_LABELS } from '@/types/caja'
+import type { Movimiento, TipoMovimiento, PersonaCaja, CategoriaMovimiento, UnidadMovimiento } from '@/types/caja'
+import { CATEGORIA_LABELS, UNIDAD_LABELS } from '@/types/caja'
 
 interface MovimientoModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onSave: (movimiento: Omit<Movimiento, 'id' | 'created_at'>) => void
   movimiento?: Movimiento | null
+  desfilesExistentes?: string[]
   saldoSecretaria: number
   saldoMama: number
 }
@@ -26,6 +27,7 @@ export function MovimientoModal({
   onOpenChange, 
   onSave, 
   movimiento,
+  desfilesExistentes = [],
   saldoSecretaria,
   saldoMama
 }: MovimientoModalProps) {
@@ -35,6 +37,8 @@ export function MovimientoModal({
   const [enPoderDe, setEnPoderDe] = useState<PersonaCaja>('secretaria')
   const [de, setDe] = useState<PersonaCaja>('secretaria')
   const [categoria, setCategoria] = useState<CategoriaMovimiento | 'ninguna'>('ninguna')
+  const [unidad, setUnidad] = useState<UnidadMovimiento | 'ninguna'>('ninguna')
+  const [desfile, setDesfile] = useState('')
   const [fecha, setFecha] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -46,6 +50,8 @@ export function MovimientoModal({
       setEnPoderDe(movimiento.enPoderDe)
       setDe(movimiento.de || 'secretaria')
       setCategoria(movimiento.categoria ?? 'ninguna')
+      setUnidad((movimiento.unidad as UnidadMovimiento | null) ?? 'ninguna')
+      setDesfile(movimiento.desfile ?? '')
       setFecha(movimiento.fecha)
     } else {
       setTipo('ingreso')
@@ -54,6 +60,8 @@ export function MovimientoModal({
       setEnPoderDe('secretaria')
       setDe('secretaria')
       setCategoria('ninguna')
+      setUnidad('ninguna')
+      setDesfile('')
       setFecha(format(new Date(), 'yyyy-MM-dd'))
     }
   }, [movimiento, open])
@@ -116,6 +124,8 @@ export function MovimientoModal({
         monto: parseFloat(monto),
         enPoderDe: tipo === 'transferencia' ? para : enPoderDe,
         categoria: tipo !== 'transferencia' && categoria !== 'ninguna' ? categoria : null,
+        unidad: tipo !== 'transferencia' && unidad !== 'ninguna' ? unidad : null,
+        desfile: tipo !== 'transferencia' && desfile.trim() ? desfile.trim() : null,
         de: tipo === 'transferencia' ? de : undefined,
         para: tipo === 'transferencia' ? para : undefined,
         registradoPor: 'Admin'
@@ -274,6 +284,47 @@ export function MovimientoModal({
                 </SelectContent>
               </Select>
             </div>
+          )}
+
+          {tipo !== 'transferencia' && (
+            <>
+              <div className="space-y-2">
+                <Label className="text-[#888888]">Unidad (opcional)</Label>
+                <Select
+                  value={unidad}
+                  onValueChange={(v) => setUnidad(v as UnidadMovimiento | 'ninguna')}
+                >
+                  <SelectTrigger className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]">
+                    <SelectValue placeholder="Sin unidad" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#1A1A1A] border-[#2A2A2A]">
+                    <SelectItem value="ninguna" className="text-[#E5E5E5]">Sin unidad</SelectItem>
+                    {(Object.keys(UNIDAD_LABELS) as UnidadMovimiento[]).map((key) => (
+                      <SelectItem key={key} value={key} className="text-[#E5E5E5]">
+                        {UNIDAD_LABELS[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-[#888888]">Desfile / evento (opcional)</Label>
+                <Input
+                  type="text"
+                  list="desfiles-existentes"
+                  value={desfile}
+                  onChange={(e) => setDesfile(e.target.value)}
+                  className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]"
+                  placeholder="Ej: Desfile de primavera"
+                />
+                <datalist id="desfiles-existentes">
+                  {desfilesExistentes.map((nombre) => (
+                    <option key={nombre} value={nombre} />
+                  ))}
+                </datalist>
+              </div>
+            </>
           )}
 
           <div className="space-y-2">

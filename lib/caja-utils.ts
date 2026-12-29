@@ -41,6 +41,8 @@ export function mapRowToMovimiento(row: any): Movimiento {
     monto: Number(row.monto),
     enPoderDe,
     categoria: row.categoria ?? null,
+    unidad: row.unidad ?? null,
+    desfile: row.desfile ?? null,
     de,
     para,
     registradoPor: row.usuarios?.nombre ?? 'Admin',
