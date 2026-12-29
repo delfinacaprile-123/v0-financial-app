@@ -14,20 +14,38 @@ export const CONCEPTOS_DESFILE = [
   'Personal de desfile',
   'Vestidoras',
   'Producción',
+  'Inscripción',
+  'Entradas',
+  'Promo',
+  'Fotos',
   'Otros',
 ] as const
 export type ConceptoDesfile = (typeof CONCEPTOS_DESFILE)[number]
 
+export const CONCEPTO_ENTRADAS: ConceptoDesfile = 'Entradas'
+
+export type MetodoDesfile = 'efectivo' | 'transferencia'
+export const METODOS_DESFILE: MetodoDesfile[] = ['efectivo', 'transferencia']
+export const METODO_DESFILE_LABELS: Record<MetodoDesfile, string> = {
+  efectivo: 'Efectivo',
+  transferencia: 'Transferencia',
+}
+
 // Categoría de caja que se usa cuando un egreso del desfile pasa por Caja.
+// Inscripción, Entradas, Promo y Fotos son ingresos y no tienen categoría.
 export const CATEGORIA_CAJA_POR_CONCEPTO: Record<
   ConceptoDesfile,
-  'personal_desfile' | 'pago_modelos' | 'otros'
+  'personal_desfile' | 'pago_modelos' | 'otros' | null
 > = {
   'Participación': 'pago_modelos',
   'Venta de entradas': 'otros',
   'Personal de desfile': 'personal_desfile',
   'Vestidoras': 'personal_desfile',
   'Producción': 'otros',
+  'Inscripción': null,
+  'Entradas': null,
+  'Promo': null,
+  'Fotos': null,
   'Otros': 'otros',
 }
 
@@ -59,6 +77,11 @@ export interface MovimientoDesfile {
   descripcion: string | null
   monto: number
   fecha: string
+  // Solo para movimientos fuera de caja
+  persona?: string | null
+  metodo?: MetodoDesfile | null
+  cantidad?: number | null
+  facturado?: boolean
 }
 
 export interface DesfileDetalle {
@@ -85,6 +108,10 @@ export interface MovimientoDesfileInput {
   monto: number
   fecha: string
   pasoPorCaja: boolean
+  // Solo para movimientos fuera de caja
+  persona?: string | null
+  metodo?: MetodoDesfile | null
+  cantidad?: number | null
   // Solo se usa (y es obligatorio) cuando pasoPorCaja es true
   enPoderDe?: PersonaDesfile
 }

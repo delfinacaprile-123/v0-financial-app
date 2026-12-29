@@ -28,6 +28,22 @@ export interface PagoMensualTV {
   pagado: boolean
   fecha_pago?: string
   metodo_pago?: MetodoPagoTV
+  facturado?: boolean
+  factura_enviada?: boolean
+  created_at?: string
+}
+
+export interface NotaComercialSocial {
+  id: string
+  fecha: string
+  cliente: string
+  monto: number
+  forma_pago: string | null
+  fecha_pago: string | null
+  ropa: string | null
+  observaciones: string | null
+  facturado: boolean
+  enviado: boolean
   created_at?: string
 }
 

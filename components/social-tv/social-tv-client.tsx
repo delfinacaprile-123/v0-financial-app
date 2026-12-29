@@ -11,7 +11,10 @@ import {
   updateClienteTV,
   setClienteTVActivo,
   upsertNotaSocialTV,
+  setFacturacionPagoSocialTV,
 } from '@/lib/actions'
+import { Checkbox } from '@/components/ui/checkbox'
+import { NotasComerciales } from './notas-comerciales'
 import { 
   Search, 
   Plus, 
@@ -53,7 +56,7 @@ import { SolicitarCorreccionModal } from '@/components/solicitar-correccion-moda
 import { MessageSquareWarning } from 'lucide-react'
 import { GastosSocialTV } from './gastos-social-tv'
 import { NotaPopover } from './nota-popover'
-import type { GastoSocialTV } from '@/types/social-tv'
+import type { GastoSocialTV, NotaComercialSocial } from '@/types/social-tv'
 import { 
   NotaSocialTV,
   ClienteTV, 
@@ -76,6 +79,8 @@ interface SocialTVClientProps {
   gastosIniciales?: GastoSocialTV[]
   notasIniciales?: NotaSocialTV[]
   esAdmin?: boolean
+  puedeFacturar?: boolean
+  notasComercialesIniciales?: NotaComercialSocial[]
 }
 
 export function SocialTVClient({ 
@@ -85,6 +90,8 @@ export function SocialTVClient({
   gastosIniciales = [],
   notasIniciales = [],
   esAdmin = false,
+  puedeFacturar = false,
+  notasComercialesIniciales = [],
 }: SocialTVClientProps) {
   const router = useRouter()
   const [notas, setNotas] = useState<NotaSocialTV[]>(notasIniciales)
@@ -264,6 +271,43 @@ export function SocialTVClient({
     }
   }
 
+  const handleFacturacion = async (
+    cliente: ClienteTVConPago,
+    campo: 'facturado' | 'factura_enviada',
+    valor: boolean
+  ) => {
+    const previo = pagos
+    const existente = cliente.pago_actual
+    setPagos(prev =>
+      existente
+        ? prev.map(p => (p.id === existente.id ? { ...p, [campo]: valor } : p))
+        : [
+            ...prev,
+            {
+              id: `tmp-${cliente.id}-${mesActual}`,
+              cliente_id: cliente.id,
+              mes: mesActual,
+              monto: cliente.monto_mensual,
+              pagado: false,
+              [campo]: valor,
+            },
+          ]
+    )
+    const res = await setFacturacionPagoSocialTV({
+      cliente_id: cliente.id,
+      mes: mesActual,
+      anio: anioActual,
+      campo,
+      valor,
+    })
+    if (!res.ok) {
+      setPagos(previo)
+      toast.error(res.error)
+      return
+    }
+    router.refresh()
+  }
+
   const handleConfirmarPago = async (pago: PagoMensualTV) => {
     // Optimista
     setPagos(prev => [...prev.filter(p => !(p.cliente_id === pago.cliente_id && p.mes === pago.mes)), pago])
@@ -405,8 +449,23 @@ export function SocialTVClient({
           >
             Gastos
           </TabsTrigger>
+          <TabsTrigger 
+            value="notas-comerciales" 
+            className="data-[state=active]:bg-[#B09EC9] data-[state=active]:text-[#0A0A0A]"
+          >
+            Notas comerciales
+          </TabsTrigger>
         </TabsList>
       </Tabs>
+
+      {/* VISTA: Notas comerciales */}
+      {activeTab === 'notas-comerciales' && (
+        <NotasComerciales
+          notasIniciales={notasComercialesIniciales}
+          esAdmin={esAdmin}
+          puedeFacturar={puedeFacturar}
+        />
+      )}
 
       {/* VISTA: Gastos */}
       {activeTab === 'gastos' && <GastosSocialTV gastosIniciales={gastosIniciales} />}
@@ -494,13 +553,16 @@ export function SocialTVClient({
                   <TableHead className="text-[#888888]">Metodo habitual</TableHead>
                   <TableHead className="text-[#888888] text-center">Estado</TableHead>
                   <TableHead className="text-[#888888]">Fecha de pago</TableHead>
+                  <TableHead className="text-[#888888]">Forma de pago</TableHead>
+                  <TableHead className="text-[#888888] text-center">Facturado</TableHead>
+                  <TableHead className="text-[#888888] text-center">Enviada</TableHead>
                   <TableHead className="text-[#888888] text-right">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {clientesFiltrados.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-[#888888]">
+                    <TableCell colSpan={10} className="text-center py-8 text-[#888888]">
                       No hay clientes registrados
                     </TableCell>
                   </TableRow>
@@ -562,6 +624,27 @@ export function SocialTVClient({
                             ? formatFecha(cliente.pago_actual.fecha_pago) 
                             : '-'
                           }
+                        </TableCell>
+                        <TableCell className="text-[#888888]">
+                          {cliente.pago_actual?.pagado && cliente.pago_actual.metodo_pago
+                            ? metodoPagoTVConfig[cliente.pago_actual.metodo_pago].label
+                            : '-'}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Checkbox
+                            aria-label={`Facturado a ${cliente.nombre}`}
+                            checked={cliente.pago_actual?.facturado ?? false}
+                            disabled={!puedeFacturar}
+                            onCheckedChange={(v) => handleFacturacion(cliente, 'facturado', v === true)}
+                          />
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Checkbox
+                            aria-label={`Factura enviada a ${cliente.nombre}`}
+                            checked={cliente.pago_actual?.factura_enviada ?? false}
+                            disabled={!puedeFacturar}
+                            onCheckedChange={(v) => handleFacturacion(cliente, 'factura_enviada', v === true)}
+                          />
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">

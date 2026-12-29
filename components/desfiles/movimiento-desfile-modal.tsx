@@ -11,8 +11,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { createMovimientoDesfile } from '@/lib/actions'
-import { CONCEPTOS_DESFILE } from '@/types/desfiles'
-import type { ConceptoDesfile, PersonaDesfile, TipoMovimientoDesfile } from '@/types/desfiles'
+import {
+  CONCEPTOS_DESFILE,
+  CONCEPTO_ENTRADAS,
+  METODOS_DESFILE,
+  METODO_DESFILE_LABELS,
+} from '@/types/desfiles'
+import type {
+  ConceptoDesfile,
+  MetodoDesfile,
+  PersonaDesfile,
+  TipoMovimientoDesfile,
+} from '@/types/desfiles'
 
 interface MovimientoDesfileModalProps {
   open: boolean
@@ -28,10 +38,18 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
   const [fecha, setFecha] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [pasoPorCaja, setPasoPorCaja] = useState(false)
   const [enPoderDe, setEnPoderDe] = useState<PersonaDesfile>('secretaria')
+  const [persona, setPersona] = useState('')
+  const [metodo, setMetodo] = useState<MetodoDesfile>('efectivo')
+  const [cantidad, setCantidad] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const esEntradas = concepto === CONCEPTO_ENTRADAS
 
   useEffect(() => {
     if (!open) return
+    setPersona('')
+    setMetodo('efectivo')
+    setCantidad('')
     setTipo('egreso')
     setConcepto('Personal de desfile')
     setDescripcion('')
@@ -49,6 +67,12 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
       return
     }
 
+    const cantidadNum = parseInt(cantidad, 10)
+    if (!pasoPorCaja && esEntradas && cantidad && (!cantidadNum || cantidadNum <= 0)) {
+      toast.error('La cantidad debe ser mayor a 0')
+      return
+    }
+
     setIsSubmitting(true)
     const result = await createMovimientoDesfile({
       desfileId,
@@ -58,6 +82,9 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
       monto: montoNum,
       fecha,
       pasoPorCaja,
+      persona: pasoPorCaja ? undefined : persona,
+      metodo: pasoPorCaja ? undefined : metodo,
+      cantidad: !pasoPorCaja && esEntradas && cantidad ? cantidadNum : undefined,
       enPoderDe: pasoPorCaja ? enPoderDe : undefined,
     })
     setIsSubmitting(false)
@@ -154,6 +181,53 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
             </div>
             <Switch id="mov-caja" checked={pasoPorCaja} onCheckedChange={setPasoPorCaja} />
           </div>
+
+          {!pasoPorCaja && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="mov-persona" className="text-[#888888]">Persona</Label>
+                  <Input
+                    id="mov-persona"
+                    value={persona}
+                    onChange={(e) => setPersona(e.target.value)}
+                    className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]"
+                    placeholder="Quién paga o cobra"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-[#888888]">Forma de pago</Label>
+                  <Select value={metodo} onValueChange={(v) => setMetodo(v as MetodoDesfile)}>
+                    <SelectTrigger className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#1A1A1A] border-[#2A2A2A]">
+                      {METODOS_DESFILE.map((m) => (
+                        <SelectItem key={m} value={m} className="text-[#E5E5E5]">
+                          {METODO_DESFILE_LABELS[m]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {esEntradas && (
+                <div className="space-y-2">
+                  <Label htmlFor="mov-cantidad" className="text-[#888888]">Cantidad de entradas</Label>
+                  <Input
+                    id="mov-cantidad"
+                    type="text"
+                    inputMode="numeric"
+                    value={cantidad}
+                    onChange={(e) => setCantidad(e.target.value.replace(/[^\d]/g, ''))}
+                    className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]"
+                    placeholder="0"
+                  />
+                </div>
+              )}
+            </>
+          )}
 
           {pasoPorCaja && (
             <div className="space-y-2">

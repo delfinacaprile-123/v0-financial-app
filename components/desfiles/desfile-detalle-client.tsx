@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -17,9 +17,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
-import { deleteDesfile, deleteMovimientoDesfile } from '@/lib/actions'
+import { Checkbox } from '@/components/ui/checkbox'
+import { deleteDesfile, deleteMovimientoDesfile, setMovimientoDesfileFacturado } from '@/lib/actions'
 import { formatFechaCorta, formatPesos } from '@/lib/desfiles-utils'
-import { UNIDAD_DESFILE_LABELS } from '@/types/desfiles'
+import { METODO_DESFILE_LABELS, UNIDAD_DESFILE_LABELS } from '@/types/desfiles'
 import type { DesfileDetalle, MovimientoDesfile } from '@/types/desfiles'
 import { DesfileModal } from './desfile-modal'
 import { MovimientoDesfileModal } from './movimiento-desfile-modal'
@@ -38,6 +39,46 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
   const [confirmDesfile, setConfirmDesfile] = useState(false)
   const [movAEliminar, setMovAEliminar] = useState<MovimientoDesfile | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [soloSinFacturar, setSoloSinFacturar] = useState(false)
+  const [facturadoLocal, setFacturadoLocal] = useState<Record<string, boolean>>({})
+
+  const estaFacturado = (m: MovimientoDesfile) => facturadoLocal[m.id] ?? m.facturado ?? false
+
+  const movimientosVisibles = useMemo(
+    () => (soloSinFacturar ? movimientos.filter((m) => m.origen === 'fuera_de_caja' && !(facturadoLocal[m.id] ?? m.facturado ?? false)) : movimientos),
+    [movimientos, soloSinFacturar, facturadoLocal]
+  )
+
+  const totalesPorConcepto = useMemo(() => {
+    const mapa = new Map<string, { concepto: string; tipo: 'ingreso' | 'egreso'; total: number }>()
+    for (const m of movimientos) {
+      const concepto = m.concepto ?? 'Sin concepto'
+      const key = `${m.tipo}|${concepto}`
+      const actual = mapa.get(key) ?? { concepto, tipo: m.tipo, total: 0 }
+      actual.total += m.monto
+      mapa.set(key, actual)
+    }
+    return Array.from(mapa.values()).sort(
+      (a, b) => (a.tipo === b.tipo ? b.total - a.total : a.tipo === 'ingreso' ? -1 : 1)
+    )
+  }, [movimientos])
+
+  const entradasVendidas = useMemo(
+    () =>
+      movimientos
+        .filter((m) => m.origen === 'fuera_de_caja')
+        .reduce((sum, m) => sum + (m.cantidad ?? 0), 0),
+    [movimientos]
+  )
+
+  const handleFacturado = async (m: MovimientoDesfile, valor: boolean) => {
+    setFacturadoLocal((prev) => ({ ...prev, [m.id]: valor }))
+    const result = await setMovimientoDesfileFacturado(m.id, desfile.id, valor)
+    if (!result.ok) {
+      setFacturadoLocal((prev) => ({ ...prev, [m.id]: !valor }))
+      toast.error(result.error)
+    }
+  }
 
   const handleDeleteDesfile = async () => {
     setIsDeleting(true)
@@ -129,22 +170,63 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
         </div>
       </section>
 
+      {(totalesPorConcepto.length > 0 || entradasVendidas > 0) && (
+        <section aria-label="Totales por concepto" className="space-y-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <h2 className="font-serif text-xl text-[#E8E8E8]">Totales por concepto</h2>
+            <p className="text-sm text-[#888888]">
+              Entradas vendidas: <span className="text-[#E8E8E8] font-medium">{entradasVendidas}</span>
+            </p>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {totalesPorConcepto.map((t) => (
+              <li
+                key={`${t.tipo}|${t.concepto}`}
+                className="flex items-center justify-between gap-3 rounded-lg border border-[#2A2A2A] bg-[#111111] px-4 py-2.5"
+              >
+                <span className="text-sm text-[#E8E8E8] truncate">
+                  {t.concepto}
+                  <span className="ml-2 text-[10px] uppercase tracking-wider text-[#888888]">
+                    {t.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}
+                  </span>
+                </span>
+                <span className={cn('text-sm font-medium', t.tipo === 'ingreso' ? 'text-[#7EC99A]' : 'text-[#E07A7A]')}>
+                  {formatPesos(t.total)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-label="Movimientos" className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <h2 className="font-serif text-xl text-[#E8E8E8]">Movimientos</h2>
-          <Button onClick={() => setMovOpen(true)} className="bg-[#B09EC9] hover:bg-[#9E8CB8] text-black">
-            <Plus className="w-4 h-4 mr-2" />
-            Agregar movimiento
-          </Button>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-sm text-[#BBBBBB] cursor-pointer">
+              <Checkbox
+                checked={soloSinFacturar}
+                onCheckedChange={(v) => setSoloSinFacturar(v === true)}
+                aria-label="Mostrar solo movimientos sin facturar"
+              />
+              Sin facturar
+            </label>
+            <Button onClick={() => setMovOpen(true)} className="bg-[#B09EC9] hover:bg-[#9E8CB8] text-black">
+              <Plus className="w-4 h-4 mr-2" />
+              Agregar movimiento
+            </Button>
+          </div>
         </div>
 
-        {movimientos.length === 0 ? (
+        {movimientosVisibles.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#2A2A2A] py-12 text-center text-sm text-[#888888]">
-            Este desfile todavía no tiene movimientos.
+            {movimientos.length === 0
+              ? 'Este desfile todavía no tiene movimientos.'
+              : 'No hay movimientos sin facturar.'}
           </div>
         ) : (
           <ul className="divide-y divide-[#2A2A2A] rounded-lg border border-[#2A2A2A] bg-[#111111]">
-            {movimientos.map((m) => {
+            {movimientosVisibles.map((m) => {
               const esCaja = m.origen === 'caja'
               return (
                 <li key={`${m.origen}-${m.id}`} className="flex items-center gap-4 px-4 py-3">
@@ -169,7 +251,28 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
                       {formatFechaCorta(m.fecha)}
                       {m.concepto && m.descripcion ? ` · ${m.descripcion}` : ''}
                     </p>
+                    {!esCaja && (m.persona || m.metodo || m.cantidad) && (
+                      <p className="text-xs text-[#888888] mt-0.5 truncate">
+                        {[
+                          m.persona,
+                          m.metodo ? METODO_DESFILE_LABELS[m.metodo] : null,
+                          m.cantidad ? `${m.cantidad} entrada${m.cantidad === 1 ? '' : 's'}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
                   </div>
+                  {!esCaja && (
+                    <label className="flex items-center gap-2 text-xs text-[#888888] cursor-pointer">
+                      <Checkbox
+                        checked={estaFacturado(m)}
+                        onCheckedChange={(v) => handleFacturado(m, v === true)}
+                        aria-label={`Facturado: ${m.concepto ?? 'movimiento'}`}
+                      />
+                      Facturado
+                    </label>
+                  )}
                   <span className={cn('text-sm font-medium', m.tipo === 'ingreso' ? 'text-[#7EC99A]' : 'text-[#E07A7A]')}>
                     {m.tipo === 'ingreso' ? '+' : '-'}
                     {formatPesos(m.monto)}

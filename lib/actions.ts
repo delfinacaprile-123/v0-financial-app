@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache'
 import {
   CATEGORIA_CAJA_POR_CONCEPTO,
   CONCEPTOS_DESFILE,
+  CONCEPTO_ENTRADAS,
+  METODOS_DESFILE,
   TIPOS_MOVIMIENTO_DESFILE,
   UNIDADES_DESFILE,
   type ActionResult,
@@ -541,6 +543,197 @@ export async function deletePagoSocialTV(id: string) {
   revalidatePath('/social-tv')
 }
 
+// Tilda/destilda "Facturado" o "Enviada" del pago mensual de un cliente (admin y administrativa).
+// Si el cliente todavía no tiene fila de pago ese mes, se crea una sin pagar para guardar el estado.
+export async function setFacturacionPagoSocialTV(input: {
+  cliente_id: string
+  mes: string
+  anio: number
+  campo: 'facturado' | 'factura_enviada'
+  valor: boolean
+}): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin' && rol !== 'administrativa') {
+      return { ok: false, error: 'No tenés permisos para marcar facturación' }
+    }
+    if (input.campo !== 'facturado' && input.campo !== 'factura_enviada') {
+      return { ok: false, error: 'Campo inválido' }
+    }
+
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+
+    const mm = String(input.mes).split('-').pop()!.padStart(2, '0')
+    const mesNorm = `${input.anio}-${mm}`
+
+    const { data: rows, error: errRows } = await supabase
+      .from('pagos_social_tv')
+      .select('id, mes, monto_extra')
+      .eq('cliente_id', input.cliente_id)
+      .eq('anio', input.anio)
+    if (errRows) return { ok: false, error: errorMessage(errRows, 'No se pudo guardar') }
+
+    const existing = (rows ?? []).find(
+      (r: any) =>
+        !(r.monto_extra && Number(r.monto_extra) > 0) &&
+        String(r.mes).split('-').pop()!.padStart(2, '0') === mm
+    )
+
+    if (existing) {
+      const { error } = await supabase
+        .from('pagos_social_tv')
+        .update({ [input.campo]: input.valor })
+        .eq('id', existing.id)
+      if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+    } else {
+      const { error } = await supabase.from('pagos_social_tv').insert({
+        cliente_id: input.cliente_id,
+        mes: mesNorm,
+        anio: input.anio,
+        pagado: false,
+        [input.campo]: input.valor,
+        registrado_por: user?.id,
+      })
+      if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+    }
+
+    revalidatePath('/social-tv')
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+  }
+}
+
+// ============ NOTAS COMERCIALES SOCIAL TV ============
+
+export interface NotaComercialSocialInput {
+  fecha: string
+  cliente: string
+  monto: number
+  forma_pago?: string | null
+  fecha_pago?: string | null
+  ropa?: string | null
+  observaciones?: string | null
+}
+
+function validarNotaComercial(input: NotaComercialSocialInput) {
+  const cliente = input.cliente?.trim()
+  if (!cliente) return { error: 'El cliente es obligatorio' as const }
+  if (!input.fecha || !FECHA_REGEX.test(input.fecha)) return { error: 'La fecha no es válida' as const }
+  const monto = Number(input.monto)
+  if (!Number.isFinite(monto) || monto < 0) return { error: 'El monto no es válido' as const }
+  if (input.fecha_pago && !FECHA_REGEX.test(input.fecha_pago)) {
+    return { error: 'La fecha de pago no es válida' as const }
+  }
+  return {
+    values: {
+      fecha: input.fecha,
+      cliente,
+      monto,
+      forma_pago: input.forma_pago?.trim() || null,
+      fecha_pago: input.fecha_pago || null,
+      ropa: input.ropa?.trim() || null,
+      observaciones: input.observaciones?.trim() || null,
+    },
+  }
+}
+
+export async function getNotasComercialesSocial() {
+  const supabase = await createClient()
+  const data = await fetchAllRows((from, to) =>
+    supabase
+      .from('notas_comerciales_social')
+      .select('*')
+      .order('fecha', { ascending: false })
+      .order('id')
+      .range(from, to)
+  )
+  return data as any[]
+}
+
+export async function createNotaComercialSocial(input: NotaComercialSocialInput): Promise<ActionResult> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ok: false, error: 'Tenés que iniciar sesión' }
+
+    const parsed = validarNotaComercial(input)
+    if ('error' in parsed) return { ok: false, error: parsed.error as string }
+
+    const { error } = await supabase
+      .from('notas_comerciales_social')
+      .insert({ ...parsed.values, registrado_por: user.id })
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar la nota comercial') }
+
+    revalidatePath('/social-tv')
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar la nota comercial') }
+  }
+}
+
+export async function updateNotaComercialSocial(id: string, input: NotaComercialSocialInput): Promise<ActionResult> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ok: false, error: 'Tenés que iniciar sesión' }
+
+    const parsed = validarNotaComercial(input)
+    if ('error' in parsed) return { ok: false, error: parsed.error as string }
+
+    const { error } = await supabase.from('notas_comerciales_social').update(parsed.values).eq('id', id)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar la nota comercial') }
+
+    revalidatePath('/social-tv')
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar la nota comercial') }
+  }
+}
+
+export async function setNotaComercialSocialFlag(
+  id: string,
+  campo: 'facturado' | 'enviado',
+  valor: boolean
+): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin' && rol !== 'administrativa') {
+      return { ok: false, error: 'No tenés permisos para marcar facturación' }
+    }
+    if (campo !== 'facturado' && campo !== 'enviado') return { ok: false, error: 'Campo inválido' }
+
+    const supabase = await createClient()
+    const { error } = await supabase
+      .from('notas_comerciales_social')
+      .update({ [campo]: valor })
+      .eq('id', id)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+
+    revalidatePath('/social-tv')
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+  }
+}
+
+export async function deleteNotaComercialSocial(id: string): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin') return { ok: false, error: 'Solo un admin puede eliminar notas comerciales' }
+
+    const supabase = await createClient()
+    const { error } = await supabase.from('notas_comerciales_social').delete().eq('id', id)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo eliminar la nota comercial') }
+
+    revalidatePath('/social-tv')
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo eliminar la nota comercial') }
+  }
+}
+
 // ============ GASTOS SOCIAL TV ============
 
 export async function getGastosSocialTV() {
@@ -892,6 +1085,10 @@ export async function getDesfileDetalle(id: string): Promise<DesfileDetalle | nu
     descripcion: r.descripcion ?? null,
     monto: Number(r.monto) || 0,
     fecha: r.fecha,
+    persona: r.persona ?? null,
+    metodo: r.metodo ?? null,
+    cantidad: r.cantidad ?? null,
+    facturado: r.facturado ?? false,
   }))
 
   const movimientos = [...deCaja, ...fueraDeCaja].sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0))
@@ -1017,6 +1214,17 @@ export async function createMovimientoDesfile(input: MovimientoDesfileInput): Pr
     if (errDesfile || !desfile) return { ok: false, error: 'No se encontró el desfile' }
 
     const descripcion = input.descripcion?.trim() || ''
+    const persona = input.persona?.trim() || null
+    if (input.metodo && !METODOS_DESFILE.includes(input.metodo)) {
+      return { ok: false, error: 'Forma de pago inválida' }
+    }
+    let cantidad: number | null = null
+    if (input.concepto === CONCEPTO_ENTRADAS && !input.pasoPorCaja && input.cantidad != null) {
+      cantidad = Number(input.cantidad)
+      if (!Number.isInteger(cantidad) || cantidad <= 0) {
+        return { ok: false, error: 'La cantidad debe ser un entero mayor a 0' }
+      }
+    }
 
     if (input.pasoPorCaja) {
       if (input.enPoderDe !== 'secretaria' && input.enPoderDe !== 'mama') {
@@ -1040,6 +1248,9 @@ export async function createMovimientoDesfile(input: MovimientoDesfileInput): Pr
         descripcion: descripcion || null,
         monto,
         fecha: input.fecha,
+        persona,
+        metodo: input.metodo ?? null,
+        cantidad,
         registrado_por: user.id,
       })
       if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar el movimiento') }
@@ -1050,6 +1261,30 @@ export async function createMovimientoDesfile(input: MovimientoDesfileInput): Pr
     return { ok: true }
   } catch (error) {
     return { ok: false, error: errorMessage(error, 'No se pudo guardar el movimiento') }
+  }
+}
+
+export async function setMovimientoDesfileFacturado(
+  id: string,
+  desfileId: string,
+  facturado: boolean
+): Promise<ActionResult> {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { ok: false, error: 'Tenés que iniciar sesión' }
+
+    const { error } = await supabase
+      .from('desfile_movimientos')
+      .update({ facturado })
+      .eq('id', id)
+      .eq('desfile_id', desfileId)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+
+    revalidatePath(`/desfiles/${desfileId}`)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
   }
 }
 

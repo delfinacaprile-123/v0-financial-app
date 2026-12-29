@@ -1,8 +1,9 @@
 import { PageHeader } from '@/components/page-header'
 import { SocialTVClient } from '@/components/social-tv/social-tv-client'
 import { createClient } from '@/lib/supabase/server'
-import { getRolActual, getGastosSocialTV, getNotasSocialTV } from '@/lib/actions'
+import { getRolActual, getGastosSocialTV, getNotasSocialTV, getNotasComercialesSocial } from '@/lib/actions'
 import type {
+  NotaComercialSocial,
   NotaSocialTV,
   ClienteTV,
   PagoMensualTV,
@@ -32,8 +33,23 @@ export default async function SocialTVPage() {
   const supabase = await createClient()
   const rol = await getRolActual()
   const esAdmin = rol === 'admin'
+  const puedeFacturar = rol === 'admin' || rol === 'administrativa'
 
   const gastos = (await getGastosSocialTV()) as GastoSocialTV[]
+
+  const notasComerciales: NotaComercialSocial[] = (await getNotasComercialesSocial()).map((n: any) => ({
+    id: n.id,
+    fecha: n.fecha,
+    cliente: n.cliente ?? '',
+    monto: Number(n.monto) || 0,
+    forma_pago: n.forma_pago ?? null,
+    fecha_pago: n.fecha_pago ?? null,
+    ropa: n.ropa ?? null,
+    observaciones: n.observaciones ?? null,
+    facturado: n.facturado ?? false,
+    enviado: n.enviado ?? false,
+    created_at: n.created_at,
+  }))
 
   // El checklist permite navegar entre meses: cargamos el año actual y los contiguos
   const anioHoy = new Date().getFullYear()
@@ -107,6 +123,8 @@ export default async function SocialTVPage() {
         pagado: p.pagado ?? false,
         fecha_pago: p.fecha_pago ?? undefined,
         metodo_pago: METODOS_VALIDOS.includes(p.metodo) ? p.metodo : undefined,
+        facturado: p.facturado ?? false,
+        factura_enviada: p.factura_enviada ?? false,
         created_at: p.created_at,
       }))
 
@@ -140,6 +158,8 @@ export default async function SocialTVPage() {
         gastosIniciales={gastos}
         notasIniciales={notas}
         esAdmin={esAdmin}
+        puedeFacturar={puedeFacturar}
+        notasComercialesIniciales={notasComerciales}
       />
     </div>
   )
