@@ -10,6 +10,7 @@ import {
   createClienteTV,
   updateClienteTV,
   setClienteTVActivo,
+  upsertNotaSocialTV,
 } from '@/lib/actions'
 import { 
   Search, 
@@ -51,8 +52,10 @@ import { ClientePanel } from './cliente-panel'
 import { SolicitarCorreccionModal } from '@/components/solicitar-correccion-modal'
 import { MessageSquareWarning } from 'lucide-react'
 import { GastosSocialTV } from './gastos-social-tv'
+import { NotaPopover } from './nota-popover'
 import type { GastoSocialTV } from '@/types/social-tv'
 import { 
+  NotaSocialTV,
   ClienteTV, 
   ClienteTVConPago,
   PagoMensualTV,
@@ -71,6 +74,7 @@ interface SocialTVClientProps {
   pagosIniciales: PagoMensualTV[]
   pagosExtraordinariosIniciales: PagoExtraordinarioTV[]
   gastosIniciales?: GastoSocialTV[]
+  notasIniciales?: NotaSocialTV[]
   esAdmin?: boolean
 }
 
@@ -79,9 +83,11 @@ export function SocialTVClient({
   pagosIniciales,
   pagosExtraordinariosIniciales,
   gastosIniciales = [],
+  notasIniciales = [],
   esAdmin = false,
 }: SocialTVClientProps) {
   const router = useRouter()
+  const [notas, setNotas] = useState<NotaSocialTV[]>(notasIniciales)
   const [clientes, setClientes] = useState<ClienteTV[]>(clientesIniciales)
   const [pagos, setPagos] = useState<PagoMensualTV[]>(pagosIniciales)
   const [pagosExtra, setPagosExtra] = useState<PagoExtraordinarioTV[]>(pagosExtraordinariosIniciales)
@@ -210,6 +216,32 @@ export function SocialTVClient({
 
   // Anio derivado del mes actual ("YYYY-MM")
   const anioActual = parseInt(mesActual.split('-')[0], 10)
+
+  const mesNumero = parseInt(mesActual.split('-')[1], 10)
+
+  const getNota = (clienteId: string) =>
+    notas.find(n => n.cliente_id === clienteId && n.anio === anioActual && n.mes === mesNumero)?.nota ?? ''
+
+  const handleSaveNota = async (clienteId: string, nota: string) => {
+    const texto = nota.trim()
+    const previo = notas
+    setNotas(prev => {
+      const resto = prev.filter(
+        n => !(n.cliente_id === clienteId && n.anio === anioActual && n.mes === mesNumero)
+      )
+      return texto
+        ? [...resto, { cliente_id: clienteId, anio: anioActual, mes: mesNumero, nota: texto }]
+        : resto
+    })
+    try {
+      await upsertNotaSocialTV(clienteId, anioActual, mesNumero, texto)
+      toast.success(texto ? 'Nota guardada' : 'Nota eliminada')
+    } catch (err) {
+      console.error('[v0] Error al guardar nota:', err)
+      toast.error('Error al guardar la nota')
+      setNotas(previo)
+    }
+  }
 
   // Handlers
   const handleTogglePago = async (cliente: ClienteTVConPago) => {
@@ -532,15 +564,23 @@ export function SocialTVClient({
                           }
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedCliente(cliente)}
-                            className="text-[#888888] hover:text-[#B09EC9]"
-                          >
-                            <Eye className="h-4 w-4 mr-1" />
-                            Ver historial
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <NotaPopover
+                              clienteNombre={cliente.nombre}
+                              mesLabel={getNombreMes(mesActual)}
+                              nota={getNota(cliente.id)}
+                              onSave={(nota) => handleSaveNota(cliente.id, nota)}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedCliente(cliente)}
+                              className="text-[#888888] hover:text-[#B09EC9]"
+                            >
+                              <Eye className="h-4 w-4 mr-1" />
+                              Ver historial
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     )

@@ -1,8 +1,9 @@
 import { PageHeader } from '@/components/page-header'
 import { SocialTVClient } from '@/components/social-tv/social-tv-client'
 import { createClient } from '@/lib/supabase/server'
-import { getRolActual, getGastosSocialTV } from '@/lib/actions'
+import { getRolActual, getGastosSocialTV, getNotasSocialTV } from '@/lib/actions'
 import type {
+  NotaSocialTV,
   ClienteTV,
   PagoMensualTV,
   PagoExtraordinarioTV,
@@ -33,6 +34,18 @@ export default async function SocialTVPage() {
   const esAdmin = rol === 'admin'
 
   const gastos = (await getGastosSocialTV()) as GastoSocialTV[]
+
+  // El checklist permite navegar entre meses: cargamos el año actual y los contiguos
+  const anioHoy = new Date().getFullYear()
+  const notasPorAnio = await Promise.all(
+    [anioHoy - 1, anioHoy, anioHoy + 1].map((anio) => getNotasSocialTV(anio))
+  )
+  const notas: NotaSocialTV[] = notasPorAnio.flat().map((n: any) => ({
+    cliente_id: n.cliente_id,
+    anio: Number(n.anio),
+    mes: Number(n.mes),
+    nota: n.nota ?? '',
+  }))
 
   // La unidad puede llamarse 'Social TV' o 'social_tv': normalizamos para encontrarla
   const { data: unidades } = await supabase.from('unidades_negocio').select('id, nombre')
@@ -125,6 +138,7 @@ export default async function SocialTVPage() {
         pagosIniciales={pagos}
         pagosExtraordinariosIniciales={pagosExtra}
         gastosIniciales={gastos}
+        notasIniciales={notas}
         esAdmin={esAdmin}
       />
     </div>

@@ -17,6 +17,15 @@ export interface Gasto {
   created_at?: string
 }
 
+export interface GastoFijoPlantilla {
+  id: string
+  nombre: string
+  categoria: CategoriaGasto
+  monto_estimado: number
+  orden: number
+  activo: boolean
+}
+
 export const CATEGORIA_LABELS: Record<CategoriaGasto, string> = {
   sueldo: 'Sueldo',
   impuesto: 'Impuesto',

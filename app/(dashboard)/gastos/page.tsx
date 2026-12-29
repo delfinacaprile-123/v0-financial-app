@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/page-header'
 import { GastosClient } from '@/components/gastos/gastos-client'
-import { getGastos } from '@/lib/actions'
-import type { Gasto } from '@/types/gastos'
+import { getGastos, getGastosFijosPlantilla, getRolActual } from '@/lib/actions'
+import type { Gasto, GastoFijoPlantilla, CategoriaGasto } from '@/types/gastos'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,9 +22,27 @@ function mapRowToGasto(row: any): Gasto {
   }
 }
 
+const CATEGORIAS_VALIDAS: CategoriaGasto[] = ['sueldo', 'impuesto', 'gasto_fijo', 'otro']
+
+function mapRowToPlantilla(row: any): GastoFijoPlantilla {
+  return {
+    id: row.id,
+    nombre: row.nombre,
+    categoria: CATEGORIAS_VALIDAS.includes(row.categoria) ? row.categoria : 'gasto_fijo',
+    monto_estimado: Number(row.monto_estimado) || 0,
+    orden: Number(row.orden) || 0,
+    activo: row.activo ?? true,
+  }
+}
+
 export default async function GastosPage() {
-  const rows = await getGastos()
+  const [rows, plantillaRows, rol] = await Promise.all([
+    getGastos(),
+    getGastosFijosPlantilla(),
+    getRolActual(),
+  ])
   const gastos = (rows ?? []).map(mapRowToGasto)
+  const plantilla = plantillaRows.map(mapRowToPlantilla)
 
   return (
     <div>
@@ -34,7 +52,7 @@ export default async function GastosPage() {
         color="#C9A96E"
       />
 
-      <GastosClient initialGastos={gastos} />
+      <GastosClient initialGastos={gastos} plantilla={plantilla} esAdmin={rol === 'admin'} />
     </div>
   )
 }

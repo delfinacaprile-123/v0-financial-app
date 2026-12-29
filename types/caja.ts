@@ -8,7 +8,7 @@ export type CategoriaMovimiento =
   | 'el_social_tv'
   | 'pago_modelos'
   | 'sueldos'
-  | 'graduacion'
+  | 'personal_desfile'
   | 'gastos_menores'
   | 'impuestos_servicios'
   | 'insumos'
@@ -19,7 +19,7 @@ export const CATEGORIA_LABELS: Record<CategoriaMovimiento, string> = {
   el_social_tv: 'El Social TV',
   pago_modelos: 'Pago a modelos',
   sueldos: 'Sueldos',
-  graduacion: 'Graduación',
+  personal_desfile: 'Personal de desfile',
   gastos_menores: 'Gastos menores: cadetería, café, Uber',
   impuestos_servicios: 'Impuestos y servicios',
   insumos: 'Insumos y materiales',

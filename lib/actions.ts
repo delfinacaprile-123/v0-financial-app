@@ -1194,6 +1194,196 @@ export async function deleteGasto(id: string) {
   revalidatePath('/gastos')
 }
 
+// ============ GASTOS FIJOS (checklist mensual) ============
+
+export interface GastoFijoPlantillaInput {
+  nombre: string
+  categoria: GastoInput['categoria']
+  monto_estimado: number
+}
+
+const CATEGORIAS_GASTO_VALIDAS: GastoInput['categoria'][] = ['sueldo', 'impuesto', 'gasto_fijo', 'otro']
+
+function validarPlantillaInput(input: GastoFijoPlantillaInput) {
+  if (!input.nombre?.trim()) throw new Error('El nombre es requerido')
+  if (!CATEGORIAS_GASTO_VALIDAS.includes(input.categoria)) throw new Error('Categoría inválida')
+  if (!Number.isFinite(input.monto_estimado) || input.monto_estimado < 0) throw new Error('Monto inválido')
+}
+
+export async function getGastosFijosPlantilla() {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('gastos_fijos_plantilla')
+    .select('id, nombre, categoria, monto_estimado, orden, activo')
+    .eq('activo', true)
+    .order('orden', { ascending: true })
+    .order('nombre', { ascending: true })
+
+  if (error) throw error
+  return data ?? []
+}
+
+export async function createGastoFijoPlantilla(input: GastoFijoPlantillaInput) {
+  validarPlantillaInput(input)
+  const supabase = await createClient()
+
+  const { data: ultimo } = await supabase
+    .from('gastos_fijos_plantilla')
+    .select('orden')
+    .order('orden', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  const { error } = await supabase.from('gastos_fijos_plantilla').insert({
+    nombre: input.nombre.trim(),
+    categoria: input.categoria,
+    monto_estimado: input.monto_estimado,
+    orden: (ultimo?.orden ?? 0) + 1,
+    activo: true,
+  })
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+export async function updateGastoFijoPlantilla(id: string, input: GastoFijoPlantillaInput) {
+  validarPlantillaInput(input)
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('gastos_fijos_plantilla')
+    .update({
+      nombre: input.nombre.trim(),
+      categoria: input.categoria,
+      monto_estimado: input.monto_estimado,
+    })
+    .eq('id', id)
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+export async function desactivarGastoFijoPlantilla(id: string) {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('gastos_fijos_plantilla')
+    .update({ activo: false })
+    .eq('id', id)
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+export interface MarcarGastoFijoInput {
+  nombre: string
+  categoria: GastoInput['categoria']
+  monto: number
+  fecha_pago: string
+  mes: string // 'YYYY-MM'
+}
+
+export async function marcarGastoFijoPagado(input: MarcarGastoFijoInput) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('No autenticado')
+
+  if (!input.nombre?.trim()) throw new Error('El nombre es requerido')
+  if (!CATEGORIAS_GASTO_VALIDAS.includes(input.categoria)) throw new Error('Categoría inválida')
+  if (!Number.isFinite(input.monto) || input.monto <= 0) throw new Error('El monto debe ser mayor a 0')
+  if (!/^\d{4}-\d{2}$/.test(input.mes)) throw new Error('Mes inválido')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.fecha_pago)) throw new Error('Fecha inválida')
+
+  // Evita duplicar el pago si ya está registrado (mismo nombre, sin distinguir mayúsculas, y mismo mes)
+  const { data: existentes, error: errExistentes } = await supabase
+    .from('gastos')
+    .select('id, nombre')
+    .eq('mes_correspondiente', input.mes)
+    .eq('pagado', true)
+  if (errExistentes) throw errExistentes
+
+  const nombreNormalizado = input.nombre.trim().toLowerCase()
+  if ((existentes ?? []).some((g) => g.nombre?.trim().toLowerCase() === nombreNormalizado)) {
+    throw new Error('Este gasto ya figura como pagado en ese mes')
+  }
+
+  const { error } = await supabase.from('gastos').insert({
+    nombre: input.nombre.trim(),
+    categoria: input.categoria,
+    monto: input.monto,
+    frecuencia: 'mensual',
+    fecha_pago: input.fecha_pago,
+    mes_correspondiente: input.mes,
+    pagado: true,
+    registrado_por: user.id,
+  })
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+// Destildar un gasto fijo borra el gasto: solo lo puede hacer un admin.
+export async function desmarcarGastoFijoPagado(gastoId: string) {
+  const rol = await getRolActual()
+  if (rol !== 'admin') throw new Error('Solo un admin puede destildar un gasto')
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('gastos').delete().eq('id', gastoId)
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+// ============ SOCIAL TV: NOTAS POR CLIENTE Y MES ============
+
+export async function getNotasSocialTV(anio: number) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('notas_social_tv')
+    .select('id, cliente_id, anio, mes, nota')
+    .eq('anio', anio)
+
+  if (error) throw error
+  return data ?? []
+}
+
+// Si la nota queda vacía, se borra la fila.
+export async function upsertNotaSocialTV(clienteId: string, anio: number, mes: number, nota: string) {
+  if (!Number.isInteger(mes) || mes < 1 || mes > 12) throw new Error('Mes inválido')
+  if (!Number.isInteger(anio)) throw new Error('Año inválido')
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('No autenticado')
+
+  const texto = nota.trim()
+
+  if (!texto) {
+    const { error } = await supabase
+      .from('notas_social_tv')
+      .delete()
+      .eq('cliente_id', clienteId)
+      .eq('anio', anio)
+      .eq('mes', mes)
+    if (error) throw error
+  } else {
+    const { error } = await supabase
+      .from('notas_social_tv')
+      .upsert(
+        {
+          cliente_id: clienteId,
+          anio,
+          mes,
+          nota: texto,
+          actualizado_por: user.id,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'cliente_id,anio,mes' }
+      )
+    if (error) throw error
+  }
+
+  revalidatePath('/social-tv')
+}
+
 // ============ CLASES: MATERIAS (programa) ============
 
 export async function getMaterias() {

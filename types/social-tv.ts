@@ -13,6 +13,13 @@ export interface ClienteTV {
   created_at?: string
 }
 
+export interface NotaSocialTV {
+  cliente_id: string
+  anio: number
+  mes: number
+  nota: string
+}
+
 export interface PagoMensualTV {
   id: string
   cliente_id: string
