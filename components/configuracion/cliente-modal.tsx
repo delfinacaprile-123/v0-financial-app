@@ -148,6 +148,11 @@ export function ClienteModal({ open, onOpenChange, cliente, onSave }: ClienteMod
                     {formatCurrency(formData.monto_mensual)}/mes
                   </p>
                 )}
+                {cliente && (
+                  <p className="text-xs text-[#888888]">
+                    Cambiar el monto solo afecta los meses sin pago registrado
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">

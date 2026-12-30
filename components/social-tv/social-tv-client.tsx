@@ -158,10 +158,10 @@ export function SocialTVClient({
 
   // KPIs del mes (consistentes con las filas mostradas en el checklist)
   const kpis = useMemo(() => {
-    const totalEsperado = clientesConPago.reduce((sum, c) => sum + c.monto_mensual, 0)
+    const totalEsperado = clientesConPago.reduce((sum, c) => sum + (c.pago_actual?.monto ?? c.monto_mensual), 0)
     const totalCobrado = clientesConPago
       .filter(c => c.pago_actual?.pagado)
-      .reduce((sum, c) => sum + (c.pago_actual?.monto || c.monto_mensual), 0)
+      .reduce((sum, c) => sum + (c.pago_actual?.monto ?? c.monto_mensual), 0)
     const totalPendiente = totalEsperado - totalCobrado
     const pendientes = clientesConPago.filter(c => !c.pago_actual?.pagado).length
     
@@ -339,7 +339,7 @@ export function SocialTVClient({
     // Optimista
     setPagos(prev => [...prev.filter(p => !(p.cliente_id === pago.cliente_id && p.mes === pago.mes)), pago])
     try {
-      await togglePagoSocialTV(pago.cliente_id, mesActual, anioActual, true, pago.metodo_pago)
+      await togglePagoSocialTV(pago.cliente_id, mesActual, anioActual, true, pago.metodo_pago, pago.monto)
       toast.success('Pago registrado')
       router.refresh()
     } catch (err) {
@@ -632,7 +632,7 @@ export function SocialTVClient({
                           </Badge>
                         </TableCell>
                         <TableCell className="text-[#B09EC9] font-medium">
-                          {formatARS(cliente.monto_mensual)}
+                          {formatARS(cliente.pago_actual?.monto ?? cliente.monto_mensual)}
                         </TableCell>
                         <TableCell className="text-[#888888]">
                           {metodoPagoTVConfig[cliente.metodo_habitual].label}

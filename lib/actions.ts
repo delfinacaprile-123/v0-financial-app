@@ -446,7 +446,24 @@ export async function getPagosSocialTV(mes: string, anio: number) {
   return data
 }
 
-export async function togglePagoSocialTV(cliente_id: string, mes: string, anio: number, pagado: boolean, metodo?: string) {
+// Monto mensual vigente del cliente: se usa para congelar `monto` en pagos que todavía no lo tienen.
+async function getMontoMensualVigente(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  cliente_id: string
+): Promise<number> {
+  const { data } = await supabase.from('clientes').select('monto_mensual').eq('id', cliente_id).maybeSingle()
+  return Number(data?.monto_mensual ?? 0)
+}
+
+// `monto` es el valor del modal de confirmar pago; queda congelado en la fila del mes.
+export async function togglePagoSocialTV(
+  cliente_id: string,
+  mes: string,
+  anio: number,
+  pagado: boolean,
+  metodo?: string,
+  monto?: number
+) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -458,7 +475,7 @@ export async function togglePagoSocialTV(cliente_id: string, mes: string, anio: 
   // sin importar el formato en que esté guardado el `mes`.
   const { data: rows } = await supabase
     .from('pagos_social_tv')
-    .select('id, mes, monto_extra')
+    .select('id, mes, monto_extra, monto')
     .eq('cliente_id', cliente_id)
     .eq('anio', anio)
 
@@ -468,6 +485,12 @@ export async function togglePagoSocialTV(cliente_id: string, mes: string, anio: 
       String(r.mes).split('-').pop()!.padStart(2, '0') === mm
   )
 
+  const montoModal = typeof monto === 'number' && Number.isFinite(monto) && monto > 0 ? monto : undefined
+  const debeGuardarMonto = !existing || existing.monto == null || (pagado && montoModal !== undefined)
+  const montoCongelado = debeGuardarMonto
+    ? montoModal ?? (await getMontoMensualVigente(supabase, cliente_id))
+    : undefined
+
   if (existing) {
     const { error } = await supabase
       .from('pagos_social_tv')
@@ -476,6 +499,7 @@ export async function togglePagoSocialTV(cliente_id: string, mes: string, anio: 
         pagado,
         fecha_pago: pagado ? new Date().toISOString().split('T')[0] : null,
         metodo: pagado ? metodo : null,
+        ...(montoCongelado !== undefined ? { monto: montoCongelado } : {}),
       })
       .eq('id', existing.id)
 
@@ -486,6 +510,7 @@ export async function togglePagoSocialTV(cliente_id: string, mes: string, anio: 
       mes: mesNorm,
       anio,
       pagado,
+      monto: montoCongelado,
       fecha_pago: pagado ? new Date().toISOString().split('T')[0] : null,
       metodo: pagado ? metodo : null,
       registrado_por: user?.id,
@@ -509,6 +534,7 @@ export async function createPagoExtraordinario(formData: {
   
   const { error } = await supabase.from('pagos_social_tv').insert({
     ...formData,
+    monto: 0,
     pagado: true,
     fecha_pago: new Date().toISOString().split('T')[0],
     registrado_por: user?.id
@@ -569,7 +595,7 @@ export async function setFacturacionPagoSocialTV(input: {
 
     const { data: rows, error: errRows } = await supabase
       .from('pagos_social_tv')
-      .select('id, mes, monto_extra')
+      .select('id, mes, monto_extra, monto')
       .eq('cliente_id', input.cliente_id)
       .eq('anio', input.anio)
     if (errRows) return { ok: false, error: errorMessage(errRows, 'No se pudo guardar') }
@@ -581,9 +607,12 @@ export async function setFacturacionPagoSocialTV(input: {
     )
 
     if (existing) {
+      const montoFaltante = existing.monto == null
+        ? { monto: await getMontoMensualVigente(supabase, input.cliente_id) }
+        : {}
       const { error } = await supabase
         .from('pagos_social_tv')
-        .update({ [input.campo]: input.valor })
+        .update({ [input.campo]: input.valor, ...montoFaltante })
         .eq('id', existing.id)
       if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
     } else {
@@ -591,6 +620,7 @@ export async function setFacturacionPagoSocialTV(input: {
         cliente_id: input.cliente_id,
         mes: mesNorm,
         anio: input.anio,
+        monto: await getMontoMensualVigente(supabase, input.cliente_id),
         pagado: false,
         [input.campo]: input.valor,
         registrado_por: user?.id,
@@ -1629,7 +1659,7 @@ export async function getDashboardStats() {
   
   const totalCursos = pagosCursos?.reduce((sum, p) => sum + Number(p.monto), 0) || 0
   const totalAgencia = trabajos?.reduce((sum, t) => sum + Number(t.monto_cobrado || 0), 0) || 0
-  const totalSocialTV = pagosSocialTV?.filter(p => p.pagado).reduce((sum, p) => sum + Number(p.clientes?.monto_mensual || 0) + Number(p.monto_extra || 0), 0) || 0
+  const totalSocialTV = pagosSocialTV?.filter(p => p.pagado).reduce((sum, p) => sum + Number(p.monto ?? p.clientes?.monto_mensual ?? 0) + Number(p.monto_extra || 0), 0) || 0
 
   // Desglose de ingresos de agencia por tipo de trabajo (del periodo)
   const agenciaPorTipo = (tipo: string) =>
@@ -1678,7 +1708,7 @@ export async function getEvolucionMensual(cantidadMeses = 12) {
   const [{ data: pagosCursos }, { data: trabajos }, { data: pagosTV }] = await Promise.all([
     supabase.from('pagos_cursos').select('monto, fecha_pago').gte('fecha_pago', inicioISO),
     supabase.from('trabajos').select('monto_cobrado, fecha').gte('fecha', inicioISO),
-    supabase.from('pagos_social_tv').select('mes, anio, pagado, monto_extra, clientes(monto_mensual)').gte('anio', inicioVentana.getFullYear()),
+    supabase.from('pagos_social_tv').select('mes, anio, pagado, monto, monto_extra, clientes(monto_mensual)').gte('anio', inicioVentana.getFullYear()),
   ])
 
   // Construye los buckets de la ventana en orden cronologico
@@ -1716,7 +1746,8 @@ export async function getEvolucionMensual(cantidadMeses = 12) {
     const idx = indicePorKey.get(key)
     if (idx !== undefined) {
       const cliente = p.clientes as { monto_mensual?: number } | { monto_mensual?: number }[] | null
-      const montoMensual = Array.isArray(cliente) ? Number(cliente[0]?.monto_mensual || 0) : Number(cliente?.monto_mensual || 0)
+      const montoVigente = Array.isArray(cliente) ? Number(cliente[0]?.monto_mensual || 0) : Number(cliente?.monto_mensual || 0)
+      const montoMensual = p.monto != null ? Number(p.monto) : montoVigente
       buckets[idx].socialTv += montoMensual + Number(p.monto_extra || 0)
     }
   }

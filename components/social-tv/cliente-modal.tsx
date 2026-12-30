@@ -145,6 +145,11 @@ export function ClienteModal({ open, onOpenChange, cliente, onSave }: ClienteMod
               placeholder="380000"
               className="bg-[#0A0A0A] border-[rgba(176,158,201,0.2)] text-[#E5E5E5] focus:border-[#B09EC9]"
             />
+            {cliente && (
+              <p className="text-xs text-[#888888]">
+                Cambiar el monto solo afecta los meses sin pago registrado
+              </p>
+            )}
           </div>
           
           <div className="space-y-2">

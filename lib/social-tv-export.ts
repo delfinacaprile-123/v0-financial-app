@@ -36,7 +36,7 @@ export async function getListadoSocialTV(anio: number, mes: number): Promise<Fil
     supabase
       .from('pagos_social_tv')
       .select(
-        'id, cliente_id, mes, monto_extra, descripcion_extra, pagado, fecha_pago, metodo, facturado, factura_enviada, clientes(nombre, monto_mensual)'
+        'id, cliente_id, mes, monto, monto_extra, descripcion_extra, pagado, fecha_pago, metodo, facturado, factura_enviada, clientes(nombre, monto_mensual)'
       )
       .eq('anio', anio),
     supabase.from('notas_social_tv').select('cliente_id, nota').eq('anio', anio).eq('mes', mes),
@@ -89,7 +89,7 @@ export async function getListadoSocialTV(anio: number, mes: number): Promise<Fil
     const principal = mensual ?? pagos[0]
     const cliente = Array.isArray(principal.clientes) ? principal.clientes[0] : principal.clientes
 
-    const montoMensual = mensual ? Number(cliente?.monto_mensual ?? 0) : 0
+    const montoMensual = mensual ? Number(mensual.monto ?? cliente?.monto_mensual ?? 0) : 0
     const montoExtra = extras.reduce((acc, p) => acc + Number(p.monto_extra ?? 0), 0)
 
     const partesNota: string[] = []

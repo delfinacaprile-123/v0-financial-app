@@ -119,7 +119,7 @@ export default async function SocialTVPage() {
         id: p.id,
         cliente_id: p.cliente_id,
         mes: normalizeMes(p.mes, p.anio),
-        monto: montoByCliente.get(p.cliente_id) || 0,
+        monto: p.monto != null ? Number(p.monto) : montoByCliente.get(p.cliente_id) || 0,
         pagado: p.pagado ?? false,
         fecha_pago: p.fecha_pago ?? undefined,
         metodo_pago: METODOS_VALIDOS.includes(p.metodo) ? p.metodo : undefined,
