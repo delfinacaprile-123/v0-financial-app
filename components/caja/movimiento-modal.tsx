@@ -68,9 +68,17 @@ export function MovimientoModal({
 
   const validateSaldo = (): boolean => {
     const montoNum = parseFloat(monto)
-    
+
+    // Al editar, el monto original ya está descontado del saldo: se lo devolvemos para no contarlo dos veces.
+    const devuelto = (persona: PersonaCaja) => {
+      if (!movimiento) return 0
+      if (movimiento.tipo === 'egreso' && movimiento.enPoderDe === persona) return movimiento.monto
+      if (movimiento.tipo === 'transferencia' && movimiento.de === persona) return movimiento.monto
+      return 0
+    }
+
     if (tipo === 'egreso') {
-      const saldoActual = enPoderDe === 'secretaria' ? saldoSecretaria : saldoMama
+      const saldoActual = (enPoderDe === 'secretaria' ? saldoSecretaria : saldoMama) + devuelto(enPoderDe)
       if (montoNum > saldoActual) {
         toast.error(`Saldo insuficiente. ${enPoderDe === 'secretaria' ? 'Eugenia' : 'Mama'} solo tiene $${saldoActual.toLocaleString('es-AR')}`)
         return false
@@ -78,7 +86,7 @@ export function MovimientoModal({
     }
     
     if (tipo === 'transferencia') {
-      const saldoOrigen = de === 'secretaria' ? saldoSecretaria : saldoMama
+      const saldoOrigen = (de === 'secretaria' ? saldoSecretaria : saldoMama) + devuelto(de)
       if (montoNum > saldoOrigen) {
         toast.error(`Saldo insuficiente. ${de === 'secretaria' ? 'Eugenia' : 'Mama'} solo tiene $${saldoOrigen.toLocaleString('es-AR')}`)
         return false

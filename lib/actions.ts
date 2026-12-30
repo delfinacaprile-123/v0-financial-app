@@ -925,15 +925,30 @@ export async function createMovimientoCaja(input: MovimientoInput) {
   revalidatePath('/caja')
 }
 
+async function exigirAdminOAdministrativa() {
+  const rol = await getRolActual()
+  if (rol !== 'admin' && rol !== 'administrativa') {
+    throw new Error('No tenés permiso para esta acción')
+  }
+}
+
 export async function updateMovimientoCaja(id: string, input: MovimientoInput) {
+  await exigirAdminOAdministrativa()
+  if (input.tipo === 'egreso' && !input.categoria) throw new Error('Elegí una categoría')
+  if (!Number.isFinite(input.monto) || input.monto <= 0) throw new Error('El monto debe ser mayor a 0')
+  if (!FECHA_REGEX.test(input.fecha)) throw new Error('Fecha inválida')
+
   const supabase = await createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('caja')
     .update(mapMovimientoToRow(input))
     .eq('id', id)
+    .select('id')
 
   if (error) throw error
+  if (!data || data.length === 0) throw new Error('No se pudo actualizar el movimiento')
   revalidatePath('/caja')
+  revalidatePath('/desfiles', 'layout')
 }
 
 export async function deleteMovimientoCaja(id: string) {
@@ -1726,8 +1741,12 @@ export async function createGasto(input: GastoInput) {
 }
 
 export async function updateGasto(id: string, input: GastoInput) {
+  await exigirAdminOAdministrativa()
+  if (!Number.isFinite(input.monto) || input.monto <= 0) throw new Error('El monto debe ser mayor a 0')
+  if (!FECHA_REGEX.test(input.fecha_pago)) throw new Error('Fecha inválida')
+
   const supabase = await createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('gastos')
     .update({
       nombre: input.nombre,
@@ -1898,6 +1917,46 @@ export async function desmarcarGastoFijoPagado(gastoId: string) {
 
   const supabase = await createClient()
   const { error } = await supabase.from('gastos').delete().eq('id', gastoId)
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+// "No aplica este mes": omite un gasto fijo solo en un mes, sin tocar la plantilla.
+// Si la tabla todavía no existe devuelve [] para que el checklist siga funcionando.
+export async function getGastosFijosOmitidos(): Promise<{ plantilla_id: string; mes: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('gastos_fijos_omitidos')
+    .select('plantilla_id, mes')
+
+  if (error) return []
+  return data ?? []
+}
+
+export async function omitirGastoFijoMes(plantillaId: string, mes: string) {
+  await exigirAdminOAdministrativa()
+  if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mes inválido')
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('gastos_fijos_omitidos')
+    .upsert({ plantilla_id: plantillaId, mes }, { onConflict: 'plantilla_id,mes', ignoreDuplicates: true })
+
+  if (error) throw error
+  revalidatePath('/gastos')
+}
+
+export async function revertirOmisionGastoFijoMes(plantillaId: string, mes: string) {
+  await exigirAdminOAdministrativa()
+  if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mes inválido')
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('gastos_fijos_omitidos')
+    .delete()
+    .eq('plantilla_id', plantillaId)
+    .eq('mes', mes)
 
   if (error) throw error
   revalidatePath('/gastos')

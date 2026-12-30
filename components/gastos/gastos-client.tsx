@@ -18,7 +18,7 @@ import { Badge } from '@/components/ui/badge'
 import { Plus, Pencil, Trash2, Wallet, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { GastoModal } from './gasto-modal'
-import { GastosFijosChecklist } from './gastos-fijos-checklist'
+import { GastosFijosChecklist, type GastoFijoOmitido } from './gastos-fijos-checklist'
 import { toast } from 'sonner'
 import type { Gasto, CategoriaGasto, GastoFijoPlantilla } from '@/types/gastos'
 import { CATEGORIA_LABELS, FRECUENCIA_LABELS, METODO_LABELS } from '@/types/gastos'
@@ -26,6 +26,7 @@ import { CATEGORIA_LABELS, FRECUENCIA_LABELS, METODO_LABELS } from '@/types/gast
 interface GastosClientProps {
   initialGastos: Gasto[]
   plantilla: GastoFijoPlantilla[]
+  omitidos: GastoFijoOmitido[]
   esAdmin: boolean
 }
 
@@ -36,7 +37,7 @@ const CATEGORIA_STYLES: Record<CategoriaGasto, string> = {
   otro: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/30',
 }
 
-export function GastosClient({ initialGastos, plantilla, esAdmin }: GastosClientProps) {
+export function GastosClient({ initialGastos, plantilla, omitidos, esAdmin }: GastosClientProps) {
   const [gastos, setGastos] = useState<Gasto[]>(initialGastos)
 
   // Sincroniza con los datos del servidor tras router.refresh()
@@ -144,7 +145,7 @@ export function GastosClient({ initialGastos, plantilla, esAdmin }: GastosClient
 
   return (
     <div className="space-y-6">
-      <GastosFijosChecklist plantilla={plantilla} gastos={gastos} esAdmin={esAdmin} />
+      <GastosFijosChecklist plantilla={plantilla} gastos={gastos} omitidos={omitidos} esAdmin={esAdmin} />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

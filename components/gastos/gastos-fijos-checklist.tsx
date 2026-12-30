@@ -4,9 +4,14 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { ListChecks, Settings2 } from 'lucide-react'
+import { Ban, ListChecks, Settings2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { marcarGastoFijoPagado, desmarcarGastoFijoPagado } from '@/lib/actions'
+import {
+  marcarGastoFijoPagado,
+  desmarcarGastoFijoPagado,
+  omitirGastoFijoMes,
+  revertirOmisionGastoFijoMes,
+} from '@/lib/actions'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -18,9 +23,15 @@ import { GastosFijosListaModal } from './gastos-fijos-lista-modal'
 import type { Gasto, GastoFijoPlantilla } from '@/types/gastos'
 import { CATEGORIA_LABELS } from '@/types/gastos'
 
+export interface GastoFijoOmitido {
+  plantilla_id: string
+  mes: string
+}
+
 interface GastosFijosChecklistProps {
   plantilla: GastoFijoPlantilla[]
   gastos: Gasto[]
+  omitidos: GastoFijoOmitido[]
   esAdmin: boolean
 }
 
@@ -44,7 +55,7 @@ function formatARS(n: number) {
   return `$ ${n.toLocaleString('es-AR')}`
 }
 
-export function GastosFijosChecklist({ plantilla, gastos, esAdmin }: GastosFijosChecklistProps) {
+export function GastosFijosChecklist({ plantilla, gastos, omitidos, esAdmin }: GastosFijosChecklistProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [mes, setMes] = useState(() => format(new Date(), 'yyyy-MM'))
@@ -61,12 +72,28 @@ export function GastosFijosChecklist({ plantilla, gastos, esAdmin }: GastosFijos
       const gasto = gastos.find(
         (g) => g.pagado && g.mes_correspondiente === mes && g.nombre.trim().toLowerCase() === nombre
       )
-      return { item, gasto }
+      const omitido = !gasto && omitidos.some((o) => o.plantilla_id === item.id && o.mes === mes)
+      return { item, gasto, omitido }
     })
-  }, [plantilla, gastos, mes])
+  }, [plantilla, gastos, omitidos, mes])
 
+  const aplicables = filas.filter((f) => !f.omitido).length
+  const cantidadOmitidos = filas.length - aplicables
   const pagados = filas.filter((f) => f.gasto).length
-  const totalMes = filas.reduce((sum, f) => sum + (f.gasto?.monto ?? 0), 0)
+  const totalMes = filas.reduce((sum, f) => sum + (f.omitido ? 0 : (f.gasto?.monto ?? 0)), 0)
+
+  const handleOmitir = (item: GastoFijoPlantilla, omitir: boolean) => {
+    startTransition(async () => {
+      try {
+        if (omitir) await omitirGastoFijoMes(item.id, mes)
+        else await revertirOmisionGastoFijoMes(item.id, mes)
+        toast.success(omitir ? `"${item.nombre}" no aplica este mes` : `"${item.nombre}" vuelve a aplicar`)
+        router.refresh()
+      } catch {
+        toast.error('No se pudo actualizar el gasto fijo')
+      }
+    })
+  }
 
   const abrirPago = (item: GastoFijoPlantilla) => {
     setPagarItem(item)
@@ -151,7 +178,13 @@ export function GastosFijosChecklist({ plantilla, gastos, esAdmin }: GastosFijos
 
         <div className="text-sm text-right">
           <p className="text-[#E5E5E5] font-medium">
-            {pagados} de {filas.length} pagados
+            {pagados} de {aplicables} pagados
+            {cantidadOmitidos > 0 && (
+              <span className="text-[#888888] font-normal">
+                {' '}
+                · {cantidadOmitidos} {cantidadOmitidos === 1 ? 'omitido' : 'omitidos'}
+              </span>
+            )}
           </p>
           <p className="text-[#888888]">
             Total del mes: <span className="text-green-400 font-medium">{formatARS(totalMes)}</span>
@@ -174,10 +207,13 @@ export function GastosFijosChecklist({ plantilla, gastos, esAdmin }: GastosFijos
         </p>
       ) : (
         <ul className="divide-y divide-[#2A2A2A] border border-[#2A2A2A] rounded-lg overflow-hidden">
-          {filas.map(({ item, gasto }) => {
-            const bloqueado = isPending || (!!gasto && !esAdmin)
+          {filas.map(({ item, gasto, omitido }) => {
+            const bloqueado = isPending || omitido || (!!gasto && !esAdmin)
             return (
-              <li key={item.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#1A1A1A]">
+              <li
+                key={item.id}
+                className={`flex items-center gap-3 px-3 py-2.5 hover:bg-[#1A1A1A] ${omitido ? 'opacity-60' : ''}`}
+              >
                 <Checkbox
                   id={`gasto-fijo-${item.id}`}
                   checked={!!gasto}
@@ -187,21 +223,43 @@ export function GastosFijosChecklist({ plantilla, gastos, esAdmin }: GastosFijos
                 />
                 <Label
                   htmlFor={`gasto-fijo-${item.id}`}
-                  className="flex-1 min-w-0 text-[#E5E5E5] font-normal truncate"
+                  className={`flex-1 min-w-0 text-[#E5E5E5] font-normal truncate ${omitido ? 'line-through' : ''}`}
                 >
                   {item.nombre}
                 </Label>
-                <Badge className="bg-zinc-500/20 text-zinc-400 border-zinc-500/30 hidden sm:inline-flex">
-                  {CATEGORIA_LABELS[item.categoria]}
-                </Badge>
+                {omitido ? (
+                  <Badge className="bg-zinc-500/20 text-zinc-300 border-zinc-500/30">No aplica</Badge>
+                ) : (
+                  <Badge className="bg-zinc-500/20 text-zinc-400 border-zinc-500/30 hidden sm:inline-flex">
+                    {CATEGORIA_LABELS[item.categoria]}
+                  </Badge>
+                )}
                 {gasto ? (
                   <span className="text-green-400 font-medium text-sm min-w-[110px] text-right">
                     {formatARS(gasto.monto)}
                   </span>
                 ) : (
                   <span className="text-[#888888] text-sm min-w-[110px] text-right">
-                    ~ {formatARS(item.monto_estimado)}
+                    {omitido ? '—' : `~ ${formatARS(item.monto_estimado)}`}
                   </span>
+                )}
+                {!gasto && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isPending}
+                    onClick={() => handleOmitir(item, !omitido)}
+                    aria-label={
+                      omitido
+                        ? `Volver a aplicar ${item.nombre} este mes`
+                        : `${item.nombre}: no aplica este mes`
+                    }
+                    className="text-[#888888] hover:text-[#E5E5E5] px-2"
+                  >
+                    {omitido ? <Undo2 className="w-4 h-4" /> : <Ban className="w-4 h-4" />}
+                    <span className="hidden md:inline ml-1.5">{omitido ? 'Revertir' : 'No aplica este mes'}</span>
+                  </Button>
                 )}
               </li>
             )
