@@ -23,6 +23,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   Edit,
   Trash2
@@ -247,6 +248,32 @@ export function SocialTVClient({
       console.error('[v0] Error al guardar nota:', err)
       toast.error('Error al guardar la nota')
       setNotas(previo)
+    }
+  }
+
+  const [exportando, setExportando] = useState(false)
+
+  const handleExportarListado = async () => {
+    setExportando(true)
+    try {
+      const res = await fetch(`/api/social-tv/export?mes=${mesActual}`)
+      if (!res.ok) {
+        const body = await res.json().catch(() => null)
+        throw new Error(body?.error ?? 'No se pudo generar el listado')
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `listado-social-tv-${mesActual}.xlsx`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo generar el listado')
+    } finally {
+      setExportando(false)
     }
   }
 
@@ -522,13 +549,26 @@ export function SocialTVClient({
               </div>
             </div>
             
-            <Button 
-              onClick={() => { setClienteEdit(null); setClienteModalOpen(true) }}
-              className="bg-[#B09EC9] hover:bg-[#9B8AB8] text-[#0A0A0A] font-medium"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Nuevo cliente
-            </Button>
+            <div className="flex items-center gap-2">
+              {(esAdmin || puedeFacturar) && (
+                <Button
+                  variant="outline"
+                  onClick={handleExportarListado}
+                  disabled={exportando}
+                  className="border-[rgba(176,158,201,0.3)] bg-transparent text-[#E5E5E5] hover:bg-[#1A1A1A]"
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  {exportando ? 'Exportando...' : 'Exportar listado del mes'}
+                </Button>
+              )}
+              <Button 
+                onClick={() => { setClienteEdit(null); setClienteModalOpen(true) }}
+                className="bg-[#B09EC9] hover:bg-[#9B8AB8] text-[#0A0A0A] font-medium"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Nuevo cliente
+              </Button>
+            </div>
           </div>
 
           {/* Buscador */}
