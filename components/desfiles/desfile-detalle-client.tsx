@@ -18,7 +18,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
-import { deleteDesfile, deleteMovimientoDesfile, setMovimientoDesfileFacturado } from '@/lib/actions'
+import {
+  deleteDesfile,
+  deleteMovimientoDesfile,
+  setMovimientoDesfileCobrado,
+  setMovimientoDesfileFacturado,
+} from '@/lib/actions'
 import { formatFechaCorta, formatPesos } from '@/lib/desfiles-utils'
 import { METODO_DESFILE_LABELS, UNIDAD_DESFILE_LABELS } from '@/types/desfiles'
 import type { DesfileDetalle, MovimientoDesfile } from '@/types/desfiles'
@@ -28,9 +33,10 @@ import { MovimientoDesfileModal } from './movimiento-desfile-modal'
 interface DesfileDetalleClientProps {
   detalle: DesfileDetalle
   esAdmin: boolean
+  puedeCobrar: boolean
 }
 
-export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientProps) {
+export function DesfileDetalleClient({ detalle, esAdmin, puedeCobrar }: DesfileDetalleClientProps) {
   const router = useRouter()
   const { desfile, movimientos, ingresos, egresos, resultado } = detalle
 
@@ -40,13 +46,35 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
   const [movAEliminar, setMovAEliminar] = useState<MovimientoDesfile | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [soloSinFacturar, setSoloSinFacturar] = useState(false)
+  const [soloSinCobrar, setSoloSinCobrar] = useState(false)
   const [facturadoLocal, setFacturadoLocal] = useState<Record<string, boolean>>({})
+  const [cobradoLocal, setCobradoLocal] = useState<Record<string, boolean>>({})
 
   const estaFacturado = (m: MovimientoDesfile) => facturadoLocal[m.id] ?? m.facturado ?? false
+  const estaCobrado = (m: MovimientoDesfile) => cobradoLocal[m.id] ?? m.cobrado ?? false
+  const esIngresoPendiente = (m: MovimientoDesfile) =>
+    m.origen === 'fuera_de_caja' && m.tipo === 'ingreso' && !estaCobrado(m)
 
   const movimientosVisibles = useMemo(
-    () => (soloSinFacturar ? movimientos.filter((m) => m.origen === 'fuera_de_caja' && !(facturadoLocal[m.id] ?? m.facturado ?? false)) : movimientos),
-    [movimientos, soloSinFacturar, facturadoLocal]
+    () =>
+      movimientos.filter((m) => {
+        if (soloSinFacturar && !(m.origen === 'fuera_de_caja' && !(facturadoLocal[m.id] ?? m.facturado ?? false))) {
+          return false
+        }
+        if (soloSinCobrar && !(m.origen === 'fuera_de_caja' && m.tipo === 'ingreso' && !(cobradoLocal[m.id] ?? m.cobrado ?? false))) {
+          return false
+        }
+        return true
+      }),
+    [movimientos, soloSinFacturar, soloSinCobrar, facturadoLocal, cobradoLocal]
+  )
+
+  const pendienteDeCobro = useMemo(
+    () =>
+      movimientos
+        .filter((m) => m.origen === 'fuera_de_caja' && m.tipo === 'ingreso' && !(cobradoLocal[m.id] ?? m.cobrado ?? false))
+        .reduce((sum, m) => sum + m.monto, 0),
+    [movimientos, cobradoLocal]
   )
 
   const totalesPorConcepto = useMemo(() => {
@@ -76,6 +104,15 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
     const result = await setMovimientoDesfileFacturado(m.id, desfile.id, valor)
     if (!result.ok) {
       setFacturadoLocal((prev) => ({ ...prev, [m.id]: !valor }))
+      toast.error(result.error)
+    }
+  }
+
+  const handleCobrado = async (m: MovimientoDesfile, valor: boolean) => {
+    setCobradoLocal((prev) => ({ ...prev, [m.id]: valor }))
+    const result = await setMovimientoDesfileCobrado(m.id, desfile.id, valor)
+    if (!result.ok) {
+      setCobradoLocal((prev) => ({ ...prev, [m.id]: !valor }))
       toast.error(result.error)
     }
   }
@@ -153,7 +190,7 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
         </div>
       </header>
 
-      <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-3">
+      <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-5">
           <p className="text-[10px] uppercase tracking-wider text-[#888888]">Ingresos</p>
           <p className="text-2xl text-[#7EC99A] mt-1">{formatPesos(ingresos)}</p>
@@ -166,6 +203,12 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
           <p className="text-[10px] uppercase tracking-wider text-[#888888]">Resultado</p>
           <p className={cn('text-2xl mt-1', resultado < 0 ? 'text-[#E07A7A]' : 'text-[#E8E8E8]')}>
             {formatPesos(resultado)}
+          </p>
+        </div>
+        <div className="rounded-lg border border-[#2A2A2A] bg-[#111111] p-5">
+          <p className="text-[10px] uppercase tracking-wider text-[#888888]">Pendiente de cobro</p>
+          <p className={cn('text-2xl mt-1', pendienteDeCobro > 0 ? 'text-[#C9A96E]' : 'text-[#E8E8E8]')}>
+            {formatPesos(pendienteDeCobro)}
           </p>
         </div>
       </section>
@@ -211,6 +254,14 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
               />
               Sin facturar
             </label>
+            <label className="flex items-center gap-2 text-sm text-[#BBBBBB] cursor-pointer">
+              <Checkbox
+                checked={soloSinCobrar}
+                onCheckedChange={(v) => setSoloSinCobrar(v === true)}
+                aria-label="Mostrar solo ingresos sin cobrar"
+              />
+              Sin cobrar
+            </label>
             <Button onClick={() => setMovOpen(true)} className="bg-[#B09EC9] hover:bg-[#9E8CB8] text-black">
               <Plus className="w-4 h-4 mr-2" />
               Agregar movimiento
@@ -222,7 +273,7 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
           <div className="rounded-lg border border-dashed border-[#2A2A2A] py-12 text-center text-sm text-[#888888]">
             {movimientos.length === 0
               ? 'Este desfile todavía no tiene movimientos.'
-              : 'No hay movimientos sin facturar.'}
+              : 'No hay movimientos que coincidan con el filtro.'}
           </div>
         ) : (
           <ul className="divide-y divide-[#2A2A2A] rounded-lg border border-[#2A2A2A] bg-[#111111]">
@@ -263,6 +314,23 @@ export function DesfileDetalleClient({ detalle, esAdmin }: DesfileDetalleClientP
                       </p>
                     )}
                   </div>
+                  {!esCaja && m.tipo === 'ingreso' && (
+                    <label
+                      className={cn(
+                        'flex items-center gap-2 text-xs',
+                        esIngresoPendiente(m) ? 'text-[#C9A96E]' : 'text-[#888888]',
+                        puedeCobrar ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                      )}
+                    >
+                      <Checkbox
+                        checked={estaCobrado(m)}
+                        disabled={!puedeCobrar}
+                        onCheckedChange={(v) => handleCobrado(m, v === true)}
+                        aria-label={`Cobrado: ${m.concepto ?? 'movimiento'}`}
+                      />
+                      Cobrado
+                    </label>
+                  )}
                   {!esCaja && (
                     <label className="flex items-center gap-2 text-xs text-[#888888] cursor-pointer">
                       <Checkbox

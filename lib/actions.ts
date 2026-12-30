@@ -1104,6 +1104,7 @@ export async function getDesfileDetalle(id: string): Promise<DesfileDetalle | nu
     metodo: r.metodo ?? null,
     cantidad: r.cantidad ?? null,
     facturado: r.facturado ?? false,
+    cobrado: r.cobrado ?? false,
   }))
 
   const movimientos = [...deCaja, ...fueraDeCaja].sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0))
@@ -1266,6 +1267,7 @@ export async function createMovimientoDesfile(input: MovimientoDesfileInput): Pr
         persona,
         metodo: input.metodo ?? null,
         cantidad,
+        cobrado: input.tipo === 'ingreso' ? (input.cobrado ?? input.metodo === 'efectivo') : true,
         registrado_por: user.id,
       })
       if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar el movimiento') }
@@ -1294,6 +1296,34 @@ export async function setMovimientoDesfileFacturado(
       .update({ facturado })
       .eq('id', id)
       .eq('desfile_id', desfileId)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+
+    revalidatePath(`/desfiles/${desfileId}`)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
+  }
+}
+
+// Tilda/destilda "Cobrado" de un ingreso fuera de caja (admin y administrativa).
+export async function setMovimientoDesfileCobrado(
+  id: string,
+  desfileId: string,
+  cobrado: boolean
+): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin' && rol !== 'administrativa') {
+      return { ok: false, error: 'No tenés permiso para cambiar el cobro' }
+    }
+
+    const supabase = await createClient()
+    const { error } = await supabase
+      .from('desfile_movimientos')
+      .update({ cobrado })
+      .eq('id', id)
+      .eq('desfile_id', desfileId)
+      .eq('tipo', 'ingreso')
     if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar') }
 
     revalidatePath(`/desfiles/${desfileId}`)

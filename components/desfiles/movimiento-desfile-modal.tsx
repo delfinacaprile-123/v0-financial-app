@@ -41,12 +41,16 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
   const [persona, setPersona] = useState('')
   const [metodo, setMetodo] = useState<MetodoDesfile>('efectivo')
   const [cantidad, setCantidad] = useState('')
+  const [cobradoManual, setCobradoManual] = useState<boolean | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const esEntradas = concepto === CONCEPTO_ENTRADAS
+  const mostrarCobrado = !pasoPorCaja && tipo === 'ingreso'
+  const cobrado = cobradoManual ?? metodo === 'efectivo'
 
   useEffect(() => {
     if (!open) return
+    setCobradoManual(null)
     setPersona('')
     setMetodo('efectivo')
     setCantidad('')
@@ -85,6 +89,7 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
       persona: pasoPorCaja ? undefined : persona,
       metodo: pasoPorCaja ? undefined : metodo,
       cantidad: !pasoPorCaja && esEntradas && cantidad ? cantidadNum : undefined,
+      cobrado: mostrarCobrado ? cobrado : undefined,
       enPoderDe: pasoPorCaja ? enPoderDe : undefined,
     })
     setIsSubmitting(false)
@@ -224,6 +229,18 @@ export function MovimientoDesfileModal({ open, onOpenChange, desfileId }: Movimi
                     className="bg-[#1A1A1A] border-[#2A2A2A] text-[#E5E5E5]"
                     placeholder="0"
                   />
+                </div>
+              )}
+
+              {mostrarCobrado && (
+                <div className="flex items-center justify-between rounded-md border border-[#2A2A2A] bg-[#1A1A1A] px-3 py-3">
+                  <div>
+                    <Label htmlFor="mov-cobrado" className="text-[#E5E5E5]">Cobrado</Label>
+                    <p className="text-xs text-[#888888] mt-0.5">
+                      {cobrado ? 'Ya se cobró' : 'Queda pendiente de cobro'}
+                    </p>
+                  </div>
+                  <Switch id="mov-cobrado" checked={cobrado} onCheckedChange={setCobradoManual} />
                 </div>
               )}
             </>

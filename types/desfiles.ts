@@ -82,6 +82,7 @@ export interface MovimientoDesfile {
   metodo?: MetodoDesfile | null
   cantidad?: number | null
   facturado?: boolean
+  cobrado?: boolean
 }
 
 export interface DesfileDetalle {
@@ -112,6 +113,8 @@ export interface MovimientoDesfileInput {
   persona?: string | null
   metodo?: MetodoDesfile | null
   cantidad?: number | null
+  // Solo ingresos fuera de caja; si no viene, se asume cobrado cuando el método es efectivo
+  cobrado?: boolean
   // Solo se usa (y es obligatorio) cuando pasoPorCaja es true
   enPoderDe?: PersonaDesfile
 }
