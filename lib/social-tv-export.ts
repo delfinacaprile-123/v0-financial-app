@@ -32,7 +32,7 @@ export async function getListadoSocialTV(anio: number, mes: number): Promise<Fil
   const supabase = await createClient()
   const mm = String(mes).padStart(2, '0')
 
-  const [pagosRes, notasRes] = await Promise.all([
+  const [pagosRes, notasRes, unidadesRes] = await Promise.all([
     supabase
       .from('pagos_social_tv')
       .select(
@@ -40,10 +40,32 @@ export async function getListadoSocialTV(anio: number, mes: number): Promise<Fil
       )
       .eq('anio', anio),
     supabase.from('notas_social_tv').select('cliente_id, nota').eq('anio', anio).eq('mes', mes),
+    supabase.from('unidades_negocio').select('id, nombre'),
   ])
 
   if (pagosRes.error) throw pagosRes.error
   if (notasRes.error) throw notasRes.error
+  if (unidadesRes.error) throw unidadesRes.error
+
+  // Misma normalización que la página de Social TV: la unidad puede ser 'Social TV' o 'social_tv'.
+  const unidadTV = ((unidadesRes.data ?? []) as any[]).find((u) =>
+    u.nombre?.toLowerCase().replace(/[\s_]/g, '').includes('socialtv')
+  )
+  let clientesActivos: any[] = []
+  if (unidadTV) {
+    const clientesRes = await supabase
+      .from('clientes')
+      .select('id, nombre, monto_mensual, activo, tipo_cliente, created_at')
+      .eq('unidad_negocio_id', unidadTV.id)
+    if (clientesRes.error) throw clientesRes.error
+    const finDeMes = new Date(Date.UTC(anio, mes, 1)).toISOString()
+    clientesActivos = ((clientesRes.data ?? []) as any[]).filter(
+      (c) =>
+        (c.activo ?? true) &&
+        c.tipo_cliente !== 'no_fijo' &&
+        (!c.created_at || String(c.created_at) < finDeMes)
+    )
+  }
 
   const pagosDelMes = ((pagosRes.data ?? []) as any[]).filter(
     (p) => String(p.mes).split('-').pop()!.padStart(2, '0') === mm
@@ -86,6 +108,21 @@ export async function getListadoSocialTV(anio: number, mes: number): Promise<Fil
       fechaPago: formatearFechaISO(principal.fecha_pago),
       metodo: etiquetaMetodo(principal.metodo),
       nota: partesNota.join(' | '),
+    })
+  }
+
+  for (const cliente of clientesActivos) {
+    if (porCliente.has(cliente.id)) continue
+    const notaMes = notaPorCliente.get(cliente.id)?.trim() ?? ''
+    filas.push({
+      cliente: cliente.nombre ?? 'Sin nombre',
+      monto: Number(cliente.monto_mensual ?? 0),
+      facturado: false,
+      facturaEnviada: false,
+      cobrado: false,
+      fechaPago: '',
+      metodo: '',
+      nota: notaMes,
     })
   }
 
