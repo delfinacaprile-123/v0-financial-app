@@ -136,7 +136,7 @@ export function CursosClient({ cursos, alumnos, rol, pagos }: CursosClientProps)
 
   const getBajaBadge = (fechaBaja?: string | null) => {
     if (!fechaBaja) return null
-    const label = format(new Date(fechaBaja), 'MMMM yyyy', { locale: es })
+    const label = format(parseFechaLocal(fechaBaja)!, 'MMMM yyyy', { locale: es })
     return (
       <Badge variant="outline" className="border-red-500/40 text-red-400">
         Baja {label.charAt(0).toUpperCase() + label.slice(1)}

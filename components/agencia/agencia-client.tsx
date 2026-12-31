@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Search, Eye, Building2 } from 'lucide-react'
 import { createTrabajo, updateTrabajo, createClienteAgencia } from '@/lib/actions'
+import { hoyLocal } from '@/lib/utils'
+import { resumenPagoModelos } from '@/types/agencia'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -143,7 +145,7 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
       const payload = {
         cliente_id: clienteId,
         tipo: trabajoData.tipo || 'produccion',
-        fecha: trabajoData.fecha || new Date().toISOString().split('T')[0],
+        fecha: trabajoData.fecha || hoyLocal(),
         monto_cobrado: trabajoData.monto_cobrado || 0,
         estado: trabajoData.estado || 'pendiente',
         metodo: trabajoData.metodo_pago || 'transferencia',
@@ -151,6 +153,9 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
         modelos: (trabajoData.modelos || []).map((m) => ({
           nombre_modelo: m.nombre,
           cachet: m.cachet,
+          cobrado: m.cobrado,
+          fecha_pago: m.cobrado ? m.fecha_pago : null,
+          metodo_pago: m.metodo_pago,
         })),
       }
 
@@ -285,13 +290,14 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
                     <th className="px-4 py-3 text-right text-xs font-medium text-[#888888] uppercase tracking-wider">Ganancia</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Estado</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Método</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Pago modelos</th>
                     <th className="px-4 py-3 text-right text-xs font-medium text-[#888888] uppercase tracking-wider">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[rgba(143,179,201,0.05)]">
                   {filteredTrabajos.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="px-4 py-8 text-center text-[#666666]">
+                      <td colSpan={10} className="px-4 py-8 text-center text-[#666666]">
                         No hay trabajos que coincidan con los filtros
                       </td>
                     </tr>
@@ -341,6 +347,20 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
                           </td>
                           <td className="px-4 py-3 text-sm text-[#AAAAAA]">
                             {metodoPagoConfig[trabajo.metodo_pago].label}
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            {trabajo.modelos.length === 0 ? (
+                              <span className="text-[#666666]">-</span>
+                            ) : resumenPagoModelos(trabajo.modelos).todasPagadas ? (
+                              <span className="px-2 py-0.5 rounded font-medium bg-emerald-500/15 text-emerald-400">
+                                Todas pagadas
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded font-medium bg-amber-500/15 text-amber-400">
+                                {resumenPagoModelos(trabajo.modelos).pagadas} de{' '}
+                                {resumenPagoModelos(trabajo.modelos).total} pagadas
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <Button

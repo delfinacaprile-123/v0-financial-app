@@ -9,6 +9,8 @@ import {
   tipoServicioConfig,
   estadoTrabajoConfig,
   metodoPagoConfig,
+  metodoPagoModeloConfig,
+  resumenPagoModelos,
 } from '@/types/agencia'
 
 interface TrabajoPanelProps {
@@ -22,6 +24,7 @@ export function TrabajoPanel({ trabajo, onClose, onEdit }: TrabajoPanelProps) {
 
   const totalCachets = trabajo.modelos.reduce((sum, m) => sum + m.cachet, 0)
   const gananciaNeta = trabajo.monto_cobrado - totalCachets
+  const pagoModelos = resumenPagoModelos(trabajo.modelos)
   const tipoConfig = tipoServicioConfig[trabajo.tipo]
   const estadoConfig = estadoTrabajoConfig[trabajo.estado]
 
@@ -105,7 +108,22 @@ export function TrabajoPanel({ trabajo, onClose, onEdit }: TrabajoPanelProps) {
 
         {/* Modelos asignadas */}
         <div>
-          <h3 className="text-sm font-medium text-[#888888] mb-3">Modelos asignadas</h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-medium text-[#888888]">Modelos asignadas</h3>
+            {trabajo.modelos.length > 0 && (
+              <span
+                className={`px-2 py-0.5 rounded text-xs font-medium ${
+                  pagoModelos.todasPagadas
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-amber-500/15 text-amber-400'
+                }`}
+              >
+                {pagoModelos.todasPagadas
+                  ? 'Todas pagadas'
+                  : `${pagoModelos.pagadas} de ${pagoModelos.total} pagadas`}
+              </span>
+            )}
+          </div>
           {trabajo.modelos.length === 0 ? (
             <p className="text-[#666666] text-sm">Sin modelos asignadas</p>
           ) : (
@@ -113,10 +131,19 @@ export function TrabajoPanel({ trabajo, onClose, onEdit }: TrabajoPanelProps) {
               {trabajo.modelos.map((modelo) => (
                 <div
                   key={modelo.id}
-                  className="flex items-center justify-between bg-[#111111] border border-[rgba(143,179,201,0.1)] rounded-lg px-4 py-3"
+                  className="bg-[#111111] border border-[rgba(143,179,201,0.1)] rounded-lg px-4 py-3"
                 >
-                  <span className="text-[#E8E8E8]">{modelo.nombre}</span>
-                  <span className="text-[#8FB3C9] font-medium">{formatARS(modelo.cachet)}</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#E8E8E8]">{modelo.nombre}</span>
+                    <span className="text-[#8FB3C9] font-medium">{formatARS(modelo.cachet)}</span>
+                  </div>
+                  <p
+                    className={`mt-1 text-xs ${modelo.cobrado ? 'text-emerald-400' : 'text-amber-400'}`}
+                  >
+                    {modelo.cobrado
+                      ? `Pagada${modelo.fecha_pago ? ` el ${formatFecha(modelo.fecha_pago)}` : ''} · ${metodoPagoModeloConfig[modelo.metodo_pago].label}`
+                      : 'Pago pendiente'}
+                  </p>
                 </div>
               ))}
             </div>

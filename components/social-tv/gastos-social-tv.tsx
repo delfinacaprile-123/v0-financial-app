@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Plus, Trash2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
+import { parseFechaLocal } from '@/lib/utils'
 import { createGastoSocialTV, deleteGastoSocialTV, type GastoSocialTVInput } from '@/lib/actions'
 import {
   formatARS,
@@ -91,7 +92,7 @@ export function GastosSocialTV({ gastosIniciales }: GastosSocialTVProps) {
     }
 
     const tempId = crypto.randomUUID()
-    const d = new Date(fecha)
+    const d = parseFechaLocal(fecha)
     const optimista: GastoSocialTV = {
       id: tempId,
       categoria,
@@ -235,7 +236,7 @@ export function GastosSocialTV({ gastosIniciales }: GastosSocialTVProps) {
                       {g.descripcion || categoriaGastoTVConfig[g.categoria].label}
                     </p>
                     <p className="text-xs text-[#888888]">
-                      {format(new Date(g.fecha), 'dd/MM/yyyy')}
+                      {format(parseFechaLocal(g.fecha), 'dd/MM/yyyy')}
                     </p>
                   </div>
                 </div>

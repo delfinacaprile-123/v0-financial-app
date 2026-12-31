@@ -2,6 +2,8 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { hoyLocal, parseFechaLocal } from '@/lib/utils'
+import { validarTrabajo } from '@/types/agencia'
 import {
   CATEGORIA_CAJA_POR_CONCEPTO,
   CONCEPTOS_DESFILE,
@@ -104,7 +106,7 @@ export async function darBajaAlumno(id: string, tipo_baja: 'definitiva' | 'tempo
     .update({ 
       estado: 'baja', 
       tipo_baja, 
-      fecha_baja: new Date().toISOString().split('T')[0] 
+      fecha_baja: hoyLocal() 
     })
     .eq('id', id)
   
@@ -283,6 +285,34 @@ export async function createClienteAgencia(nombre: string): Promise<string> {
   return data.id
 }
 
+interface ModeloTrabajoInput {
+  nombre_modelo: string
+  cachet: number
+  cobrado: boolean
+  fecha_pago: string | null
+  metodo_pago: 'efectivo' | 'transferencia'
+}
+
+// Garantiza en el servidor las mismas reglas que valida el modal
+function assertTrabajoValido(d: {
+  cliente_id: string
+  fecha: string
+  monto_cobrado: number
+  estado: string
+  metodo: string
+  modelos: ModeloTrabajoInput[]
+}) {
+  const errores = validarTrabajo({
+    cliente: d.cliente_id,
+    fecha: d.fecha,
+    monto_cobrado: d.monto_cobrado,
+    estado: d.estado,
+    metodo: d.metodo,
+    modelos: d.modelos.map((m) => ({ nombre: m.nombre_modelo, cachet: m.cachet })),
+  })
+  if (errores.length > 0) throw new Error(errores.join(' '))
+}
+
 export async function createTrabajo(formData: {
   cliente_id: string
   tipo: string
@@ -291,8 +321,9 @@ export async function createTrabajo(formData: {
   estado: string
   metodo: string
   notas?: string
-  modelos: { nombre_modelo: string; cachet: number }[]
+  modelos: ModeloTrabajoInput[]
 }) {
+  assertTrabajoValido(formData)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
@@ -332,8 +363,18 @@ export async function updateTrabajo(id: string, formData: {
   estado?: string
   metodo?: string
   notas?: string
-  modelos?: { nombre_modelo: string; cachet: number }[]
+  modelos?: ModeloTrabajoInput[]
 }) {
+  if (formData.modelos && formData.cliente_id !== undefined && formData.fecha !== undefined) {
+    assertTrabajoValido({
+      cliente_id: formData.cliente_id,
+      fecha: formData.fecha,
+      monto_cobrado: formData.monto_cobrado ?? 0,
+      estado: formData.estado ?? 'pendiente',
+      metodo: formData.metodo ?? 'transferencia',
+      modelos: formData.modelos,
+    })
+  }
   const supabase = await createClient()
   const { modelos, ...trabajoData } = formData
 
@@ -497,7 +538,7 @@ export async function togglePagoSocialTV(
       .update({
         mes: mesNorm,
         pagado,
-        fecha_pago: pagado ? new Date().toISOString().split('T')[0] : null,
+        fecha_pago: pagado ? hoyLocal() : null,
         metodo: pagado ? metodo : null,
         ...(montoCongelado !== undefined ? { monto: montoCongelado } : {}),
       })
@@ -511,7 +552,7 @@ export async function togglePagoSocialTV(
       anio,
       pagado,
       monto: montoCongelado,
-      fecha_pago: pagado ? new Date().toISOString().split('T')[0] : null,
+      fecha_pago: pagado ? hoyLocal() : null,
       metodo: pagado ? metodo : null,
       registrado_por: user?.id,
     })
@@ -536,7 +577,7 @@ export async function createPagoExtraordinario(formData: {
     ...formData,
     monto: 0,
     pagado: true,
-    fecha_pago: new Date().toISOString().split('T')[0],
+    fecha_pago: hoyLocal(),
     registrado_por: user?.id
   })
   
@@ -786,15 +827,15 @@ export interface GastoSocialTVInput {
 export async function createGastoSocialTV(input: GastoSocialTVInput) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  const d = new Date(input.fecha)
+  const d = parseFechaLocal(input.fecha)
 
   const { error } = await supabase.from('gastos_social_tv').insert({
     categoria: input.categoria,
     descripcion: input.descripcion ?? null,
     monto: input.monto,
     fecha: input.fecha,
-    mes: d.getUTCMonth() + 1,
-    anio: d.getUTCFullYear(),
+    mes: d.getMonth() + 1,
+    anio: d.getFullYear(),
     registrado_por: user?.id ?? null,
   })
   if (error) throw error
@@ -1626,14 +1667,13 @@ export async function getDashboardStats() {
   const supabase = await createClient()
   
   const now = new Date()
-  const currentMonth = now.toISOString().slice(0, 7)
+  const currentMonth = hoyLocal().slice(0, 7)
   const currentYear = now.getFullYear()
 
   // Primer y ultimo dia del mes actual (para acotar los pagos del periodo)
   const primerDiaMes = `${currentMonth}-01`
-  const ultimoDiaMes = new Date(now.getFullYear(), now.getMonth() + 1, 0)
-    .toISOString()
-    .slice(0, 10)
+  const ultimoDia = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const ultimoDiaMes = `${currentMonth}-${String(ultimoDia).padStart(2, '0')}`
 
   const [
     { count: alumnosActivos },

@@ -127,7 +127,7 @@ export function AlumnoPanel({ alumno, cursos, rol, onClose }: AlumnoPanelProps) 
 
   const getBajaBadge = (fechaBaja?: string | null) => {
     if (!fechaBaja) return null
-    const label = format(new Date(fechaBaja), 'MMMM yyyy', { locale: es })
+    const label = format(parseFechaLocal(fechaBaja)!, 'MMMM yyyy', { locale: es })
     return (
       <Badge variant="outline" className="border-red-500/40 text-red-400">
         Baja {label.charAt(0).toUpperCase() + label.slice(1)}
@@ -188,7 +188,7 @@ export function AlumnoPanel({ alumno, cursos, rol, onClose }: AlumnoPanelProps) 
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Inscripcion:</span>
                 <span className="text-foreground">
-                  {format(new Date(alumno.fecha_inscripcion), 'dd MMM yyyy', { locale: es })}
+                  {format(parseFechaLocal(alumno.fecha_inscripcion)!, 'dd MMM yyyy', { locale: es })}
                 </span>
               </div>
               {alumno.tipo === 'descuento' && (
@@ -201,7 +201,7 @@ export function AlumnoPanel({ alumno, cursos, rol, onClose }: AlumnoPanelProps) 
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Fecha de baja:</span>
                   <span className="text-red-400">
-                    {format(new Date(alumno.fecha_baja), 'dd MMM yyyy', { locale: es })}
+                    {format(parseFechaLocal(alumno.fecha_baja)!, 'dd MMM yyyy', { locale: es })}
                   </span>
                 </div>
               )}
@@ -310,7 +310,7 @@ export function AlumnoPanel({ alumno, cursos, rol, onClose }: AlumnoPanelProps) 
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {pago.mes_correspondiente} &middot;{' '}
-                          {format(new Date(pago.fecha_pago), 'dd/MM/yyyy')}
+                          {format(parseFechaLocal(pago.fecha_pago)!, 'dd/MM/yyyy')}
                         </p>
                       </div>
                       <div className="text-right">
@@ -364,7 +364,7 @@ export function AlumnoPanel({ alumno, cursos, rol, onClose }: AlumnoPanelProps) 
                           </span>
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {format(new Date(s.fecha), 'dd/MM/yyyy')}
+                          {format(parseFechaLocal(s.fecha)!, 'dd/MM/yyyy')}
                         </p>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">Por: {s.quien}</p>

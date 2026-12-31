@@ -1,5 +1,6 @@
 'use client'
 
+import { hoyLocal } from '@/lib/utils'
 import { useState, useEffect } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -38,7 +39,7 @@ export function ConfirmarPagoModal({
   useEffect(() => {
     if (cliente && open) {
       setMonto(cliente.monto_mensual.toString())
-      setFechaPago(new Date().toISOString().split('T')[0])
+      setFechaPago(hoyLocal())
       setMetodoPago(cliente.metodo_habitual)
     }
   }, [cliente, open])

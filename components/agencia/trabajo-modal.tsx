@@ -13,18 +13,23 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Trabajo,
   Cliente,
   TipoServicio,
   EstadoTrabajo,
   MetodoPago,
+  MetodoPagoModelo,
   ModeloAsignada,
   formatARS,
   tipoServicioConfig,
   estadoTrabajoConfig,
   metodoPagoConfig,
+  metodoPagoModeloConfig,
+  validarTrabajo,
 } from '@/types/agencia'
+import { hoyLocal } from '@/lib/utils'
 import { toast } from 'sonner'
 
 interface TrabajoModalProps {
@@ -48,7 +53,7 @@ export function TrabajoModal({
   const [nuevoCliente, setNuevoCliente] = useState('')
   const [creandoCliente, setCreandoCliente] = useState(false)
   const [tipo, setTipo] = useState<TipoServicio>(trabajo?.tipo || 'produccion')
-  const [fecha, setFecha] = useState(trabajo?.fecha || new Date().toISOString().split('T')[0])
+  const [fecha, setFecha] = useState(trabajo?.fecha || hoyLocal())
   const [montoCobrado, setMontoCobrado] = useState(trabajo?.monto_cobrado?.toString() || '')
   const [estado, setEstado] = useState<EstadoTrabajo>(trabajo?.estado || 'pendiente')
   const [metodoPago, setMetodoPago] = useState<MetodoPago>(trabajo?.metodo_pago || 'transferencia')
@@ -71,7 +76,7 @@ export function TrabajoModal({
     } else {
       setClienteId(preselectedClienteId || '')
       setTipo('produccion')
-      setFecha(new Date().toISOString().split('T')[0])
+      setFecha(hoyLocal())
       setMontoCobrado('')
       setEstado('pendiente')
       setMetodoPago('transferencia')
@@ -88,7 +93,14 @@ export function TrabajoModal({
   const handleAddModelo = () => {
     setModelos([
       ...modelos,
-      { id: Date.now().toString(), nombre: '', cachet: 0 },
+      {
+        id: Date.now().toString(),
+        nombre: '',
+        cachet: 0,
+        cobrado: false,
+        fecha_pago: null,
+        metodo_pago: 'efectivo',
+      },
     ])
   }
 
@@ -104,8 +116,34 @@ export function TrabajoModal({
     )
   }
 
+  const updateModelo = (id: string, changes: Partial<ModeloAsignada>) => {
+    setModelos(modelos.map((m) => (m.id === id ? { ...m, ...changes } : m)))
+  }
+
+  const handleTogglePagada = (id: string, pagada: boolean) => {
+    const actual = modelos.find((m) => m.id === id)
+    updateModelo(id, {
+      cobrado: pagada,
+      fecha_pago: pagada ? actual?.fecha_pago || hoyLocal() : null,
+    })
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    const errores = validarTrabajo({
+      cliente: creandoCliente ? nuevoCliente : clienteId,
+      fecha,
+      monto_cobrado: parseFloat(montoCobrado) || 0,
+      estado,
+      metodo: metodoPago,
+      modelos: modelos.map((m) => ({ nombre: m.nombre, cachet: m.cachet })),
+    })
+    if (errores.length > 0) {
+      errores.forEach((msg) => toast.error(msg))
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -113,11 +151,13 @@ export function TrabajoModal({
         cliente_id: creandoCliente ? 'new' : clienteId,
         tipo,
         fecha,
-        monto_cobrado: parseFloat(montoCobrado),
+        monto_cobrado: parseFloat(montoCobrado) || 0,
         estado,
         metodo_pago: metodoPago,
         notas: notas || undefined,
-        modelos: modelos.filter((m) => m.nombre.trim() !== ''),
+        modelos: modelos
+          .filter((m) => m.nombre.trim() !== '')
+          .map((m) => ({ ...m, fecha_pago: m.cobrado ? m.fecha_pago : null })),
       }
 
       if (creandoCliente && nuevoCliente.trim()) {
@@ -319,27 +359,79 @@ export function TrabajoModal({
             ) : (
               <div className="space-y-2">
                 {modelos.map((modelo) => (
-                  <div key={modelo.id} className="flex gap-2 items-center">
-                    <Input
-                      placeholder="Nombre de la modelo"
-                      value={modelo.nombre}
-                      onChange={(e) => handleModeloChange(modelo.id, 'nombre', e.target.value)}
-                      className="flex-1 bg-[#0A0A0A] border-[rgba(143,179,201,0.2)] text-[#E8E8E8] focus:border-[#8FB3C9]"
-                    />
-                    <Input
-                      type="number"
-                      placeholder="Cachet"
-                      value={modelo.cachet || ''}
-                      onChange={(e) => handleModeloChange(modelo.id, 'cachet', e.target.value)}
-                      className="w-32 bg-[#0A0A0A] border-[rgba(143,179,201,0.2)] text-[#E8E8E8] focus:border-[#8FB3C9]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveModelo(modelo.id)}
-                      className="p-2 text-[#666666] hover:text-red-400 transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                  <div
+                    key={modelo.id}
+                    className="space-y-2 rounded-lg border border-[rgba(143,179,201,0.12)] p-3"
+                  >
+                    <div className="flex gap-2 items-center">
+                      <Input
+                        placeholder="Nombre de la modelo"
+                        value={modelo.nombre}
+                        onChange={(e) => handleModeloChange(modelo.id, 'nombre', e.target.value)}
+                        className="flex-1 bg-[#0A0A0A] border-[rgba(143,179,201,0.2)] text-[#E8E8E8] focus:border-[#8FB3C9]"
+                      />
+                      <Input
+                        type="number"
+                        placeholder="Cachet"
+                        value={modelo.cachet || ''}
+                        onChange={(e) => handleModeloChange(modelo.id, 'cachet', e.target.value)}
+                        className="w-32 bg-[#0A0A0A] border-[rgba(143,179,201,0.2)] text-[#E8E8E8] focus:border-[#8FB3C9]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveModelo(modelo.id)}
+                        aria-label="Quitar modelo"
+                        className="p-2 text-[#666666] hover:text-red-400 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-2 text-sm text-[#AAAAAA] cursor-pointer">
+                        <Checkbox
+                          checked={modelo.cobrado}
+                          onCheckedChange={(v) => handleTogglePagada(modelo.id, v === true)}
+                        />
+                        Pagada
+                      </label>
+                      {modelo.cobrado && (
+                        <>
+                          <Input
+                            type="date"
+                            aria-label="Fecha de pago a la modelo"
+                            value={modelo.fecha_pago ?? ''}
+                            onChange={(e) =>
+                              updateModelo(modelo.id, { fecha_pago: e.target.value || null })
+                            }
+                            className="w-40 bg-[#0A0A0A] border-[rgba(143,179,201,0.2)] text-[#E8E8E8] focus:border-[#8FB3C9]"
+                          />
+                          <Select
+                            value={modelo.metodo_pago}
+                            onValueChange={(v) =>
+                              updateModelo(modelo.id, { metodo_pago: v as MetodoPagoModelo })
+                            }
+                          >
+                            <SelectTrigger
+                              aria-label="Método de pago a la modelo"
+                              className="w-40 bg-[#0A0A0A] border-[rgba(143,179,201,0.2)] text-[#E8E8E8] focus:border-[#8FB3C9]"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-[#1A1A1A] border-[rgba(143,179,201,0.2)]">
+                              {Object.entries(metodoPagoModeloConfig).map(([key, config]) => (
+                                <SelectItem
+                                  key={key}
+                                  value={key}
+                                  className="text-[#E8E8E8] focus:bg-[#2A2A2A] focus:text-[#E8E8E8]"
+                                >
+                                  {config.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -389,7 +481,7 @@ export function TrabajoModal({
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting || (!clienteId && !nuevoCliente.trim()) || !montoCobrado}
+              disabled={isSubmitting}
               className="flex-1 bg-[#8FB3C9] hover:bg-[#7DA3B9] text-[#0A0A0A] font-medium disabled:opacity-50"
             >
               {isSubmitting ? 'Guardando...' : trabajo ? 'Guardar cambios' : 'Crear trabajo'}

@@ -1,3 +1,5 @@
+import { parseFechaLocal } from '@/lib/utils'
+
 export type TipoServicioTV = 'desfile' | 'produccion' | 'foto' | 'promo' | 'otro'
 export type MetodoPagoTV = 'transferencia' | 'mercadopago' | 'efectivo'
 export type TipoClienteTV = 'fijo' | 'no_fijo'
@@ -96,7 +98,7 @@ export function formatARS(monto: number): string {
 
 // Helper para formatear fechas
 export function formatFecha(fecha: string): string {
-  const date = new Date(fecha)
+  const date = parseFechaLocal(fecha)
   return date.toLocaleDateString('es-AR', {
     day: '2-digit',
     month: '2-digit',

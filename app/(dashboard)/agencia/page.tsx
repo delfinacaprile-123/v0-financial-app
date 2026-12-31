@@ -32,8 +32,11 @@ function mapTrabajo(row: any): Trabajo {
     modelos: (row.modelos_trabajo ?? []).map((m: any) => ({
       id: m.id,
       nombre: m.nombre_modelo,
-      cachet: Number(m.cachet) || 0,
-    })),
+  cachet: Number(m.cachet) || 0,
+  cobrado: m.cobrado === true,
+  fecha_pago: m.fecha_pago ?? null,
+  metodo_pago: m.metodo_pago === 'transferencia' ? 'transferencia' : 'efectivo',
+  })),
     created_at: row.created_at,
   }
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { hoyLocal } from '@/lib/utils'
 import { useState } from 'react'
 import { X, PhoneCall } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -37,7 +38,7 @@ export function SeguimientoModal({ isOpen, onClose, alumno, onSuccess }: Seguimi
   const [tipo, setTipo] = useState<TipoSeguimiento>('llamado')
   const [resultado, setResultado] = useState<ResultadoSeguimiento>('no_contesta')
   const [quien, setQuien] = useState('')
-  const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0])
+  const [fecha, setFecha] = useState(hoyLocal())
   const [notas, setNotas] = useState('')
 
   if (!isOpen) return null
@@ -46,7 +47,7 @@ export function SeguimientoModal({ isOpen, onClose, alumno, onSuccess }: Seguimi
     setTipo('llamado')
     setResultado('no_contesta')
     setQuien('')
-    setFecha(new Date().toISOString().split('T')[0])
+      setFecha(hoyLocal())
     setNotas('')
   }
 
