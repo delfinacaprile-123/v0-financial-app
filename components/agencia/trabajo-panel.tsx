@@ -2,6 +2,7 @@
 
 import { X, Edit2, Calendar, CreditCard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FechaCobroInput } from './fecha-cobro-input'
 import {
   Trabajo,
   formatARS,
@@ -17,9 +18,17 @@ interface TrabajoPanelProps {
   trabajo: Trabajo | null
   onClose: () => void
   onEdit: () => void
+  puedeEditarFechaCobro: boolean
+  onFechaCobroChange: (id: string, fechaCobro: string | null) => void
 }
 
-export function TrabajoPanel({ trabajo, onClose, onEdit }: TrabajoPanelProps) {
+export function TrabajoPanel({
+  trabajo,
+  onClose,
+  onEdit,
+  puedeEditarFechaCobro,
+  onFechaCobroChange,
+}: TrabajoPanelProps) {
   if (!trabajo) return null
 
   const totalCachets = trabajo.modelos.reduce((sum, m) => sum + m.cachet, 0)
@@ -58,10 +67,20 @@ export function TrabajoPanel({ trabajo, onClose, onEdit }: TrabajoPanelProps) {
           </button>
         </div>
 
-        <div className="flex items-center gap-4 text-sm text-[#888888]">
-          <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#888888]">
+          <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4" />
-            {formatFecha(trabajo.fecha)}
+            <span>Cobrado el</span>
+            <FechaCobroInput
+              trabajoId={trabajo.id}
+              value={trabajo.fecha_cobro}
+              canEdit={puedeEditarFechaCobro}
+              onSaved={(v) => onFechaCobroChange(trabajo.id, v)}
+              className="text-[#E8E8E8]"
+            />
+          </div>
+          <div className="flex items-center gap-1">
+            <span>Producción: {formatFecha(trabajo.fecha)}</span>
           </div>
           <div className="flex items-center gap-1">
             <CreditCard className="w-4 h-4" />

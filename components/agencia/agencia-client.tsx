@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 import { Plus, Search, Eye, Building2 } from 'lucide-react'
 import { createTrabajo, updateTrabajo, createClienteAgencia } from '@/lib/actions'
 import { hoyLocal } from '@/lib/utils'
-import { resumenPagoModelos } from '@/types/agencia'
+import { resumenPagoModelos, fechaPrincipalTrabajo } from '@/types/agencia'
+import { FechaCobroInput } from './fecha-cobro-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -45,11 +46,16 @@ import {
 interface AgenciaClientProps {
   trabajos: Trabajo[]
   clientes: Cliente[]
+  puedeEditarFechaCobro: boolean
 }
 
 type VistaActiva = 'trabajos' | 'clientes' | 'tipos'
 
-export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClientes }: AgenciaClientProps) {
+export function AgenciaClient({
+  trabajos: initialTrabajos,
+  clientes: initialClientes,
+  puedeEditarFechaCobro,
+}: AgenciaClientProps) {
   const router = useRouter()
   const [vistaActiva, setVistaActiva] = useState<VistaActiva>('trabajos')
   const [trabajos, setTrabajos] = useState(initialTrabajos)
@@ -70,15 +76,25 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
 
   // Filtered trabajos
   const filteredTrabajos = useMemo(() => {
-    return trabajos.filter((trabajo) => {
-      const matchesSearch =
-        trabajo.cliente.nombre.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (trabajo.notas?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
-      const matchesTipo = filtroTipo === 'todos' || trabajo.tipo === filtroTipo
-      const matchesEstado = filtroEstado === 'todos' || trabajo.estado === filtroEstado
-      return matchesSearch && matchesTipo && matchesEstado
-    })
+    return trabajos
+      .filter((trabajo) => {
+        const matchesSearch =
+          trabajo.cliente.nombre.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (trabajo.notas?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
+        const matchesTipo = filtroTipo === 'todos' || trabajo.tipo === filtroTipo
+        const matchesEstado = filtroEstado === 'todos' || trabajo.estado === filtroEstado
+        return matchesSearch && matchesTipo && matchesEstado
+      })
+      .sort((a, b) => {
+        const porPrincipal = fechaPrincipalTrabajo(b).localeCompare(fechaPrincipalTrabajo(a))
+        return porPrincipal !== 0 ? porPrincipal : b.fecha.localeCompare(a.fecha)
+      })
   }, [trabajos, searchQuery, filtroTipo, filtroEstado])
+
+  const handleFechaCobroChange = (id: string, fechaCobro: string | null) => {
+    setTrabajos((prev) => prev.map((t) => (t.id === id ? { ...t, fecha_cobro: fechaCobro } : t)))
+    setSelectedTrabajo((prev) => (prev && prev.id === id ? { ...prev, fecha_cobro: fechaCobro } : prev))
+  }
 
   // Clientes con estadísticas
   const clientesConEstadisticas: ClienteConEstadisticas[] = useMemo(() => {
@@ -282,7 +298,7 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-[rgba(143,179,201,0.1)]">
-                    <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Fecha</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Cobrado el</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Cliente</th>
                     <th className="px-4 py-3 text-left text-xs font-medium text-[#888888] uppercase tracking-wider">Tipo</th>
                     <th className="px-4 py-3 text-right text-xs font-medium text-[#888888] uppercase tracking-wider">Monto</th>
@@ -315,7 +331,15 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
                           onClick={() => setSelectedTrabajo(trabajo)}
                         >
                           <td className="px-4 py-3 text-sm text-[#AAAAAA]">
-                            {formatFecha(trabajo.fecha)}
+                            <FechaCobroInput
+                              trabajoId={trabajo.id}
+                              value={trabajo.fecha_cobro}
+                              canEdit={puedeEditarFechaCobro}
+                              onSaved={(v) => handleFechaCobroChange(trabajo.id, v)}
+                            />
+                            <p className="mt-1 text-xs text-[#666666]">
+                              Producción: {formatFecha(trabajo.fecha)}
+                            </p>
                           </td>
                           <td className="px-4 py-3 text-sm text-[#E8E8E8] font-medium">
                             {trabajo.cliente.nombre}
@@ -593,6 +617,8 @@ export function AgenciaClient({ trabajos: initialTrabajos, clientes: initialClie
           trabajo={selectedTrabajo}
           onClose={() => setSelectedTrabajo(null)}
           onEdit={handleEditTrabajo}
+          puedeEditarFechaCobro={puedeEditarFechaCobro}
+          onFechaCobroChange={handleFechaCobroChange}
         />
       )}
 

@@ -7,6 +7,7 @@ import {
   Cliente,
   formatARS,
   formatFecha,
+  fechaPrincipalTrabajo,
   tipoServicioConfig,
   estadoTrabajoConfig,
 } from '@/types/agencia'
@@ -94,7 +95,7 @@ export function ClientePanel({ cliente, trabajos, onClose, onNuevoTrabajo }: Cli
           ) : (
             <div className="space-y-2">
               {trabajosCliente
-                .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())
+                .sort((a, b) => fechaPrincipalTrabajo(b).localeCompare(fechaPrincipalTrabajo(a)))
                 .map((trabajo) => {
                   const tipoConfig = tipoServicioConfig[trabajo.tipo]
                   const estadoConfig = estadoTrabajoConfig[trabajo.estado]
@@ -121,7 +122,11 @@ export function ClientePanel({ cliente, trabajos, onClose, onNuevoTrabajo }: Cli
                             {estadoConfig.label}
                           </span>
                         </div>
-                        <span className="text-xs text-[#888888]">{formatFecha(trabajo.fecha)}</span>
+                        <span className="text-xs text-[#888888]">
+                          {trabajo.fecha_cobro
+                            ? `Cobrado el ${formatFecha(trabajo.fecha_cobro)}`
+                            : `Producción ${formatFecha(trabajo.fecha)}`}
+                        </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-[#AAAAAA]">Monto: {formatARS(trabajo.monto_cobrado)}</span>

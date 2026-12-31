@@ -68,13 +68,21 @@ export interface Trabajo {
   cliente_id: string
   cliente: Cliente
   tipo: TipoServicio
+  // Fecha de producción
   fecha: string
+  // Fecha de cobro: es la fecha principal del trabajo; si es null rige `fecha`
+  fecha_cobro: string | null
   monto_cobrado: number
   estado: EstadoTrabajo
   metodo_pago: MetodoPago
   notas?: string
   modelos: ModeloAsignada[]
   created_at?: string
+}
+
+// Fecha que determina el período (mes) de un trabajo: fecha_cobro ?? fecha
+export function fechaPrincipalTrabajo(t: { fecha: string; fecha_cobro?: string | null }): string {
+  return t.fecha_cobro ?? t.fecha
 }
 
 export interface Cliente {

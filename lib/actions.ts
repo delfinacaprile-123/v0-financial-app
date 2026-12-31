@@ -400,6 +400,35 @@ export async function updateTrabajo(id: string, formData: {
   revalidatePath('/agencia')
 }
 
+// Guarda la fecha de cobro de un trabajo (admin y administrativa). null la borra y vuelve a regir `fecha`.
+export async function setFechaCobroTrabajo(
+  id: string,
+  fechaCobro: string | null
+): Promise<ActionResult> {
+  try {
+    const rol = await getRolActual()
+    if (rol !== 'admin' && rol !== 'administrativa') {
+      return { ok: false, error: 'No tenés permisos para editar la fecha de cobro' }
+    }
+    if (fechaCobro !== null && !/^\d{4}-\d{2}-\d{2}$/.test(fechaCobro)) {
+      return { ok: false, error: 'Fecha de cobro inválida' }
+    }
+
+    const supabase = await createClient()
+    const { error } = await supabase
+      .from('trabajos')
+      .update({ fecha_cobro: fechaCobro })
+      .eq('id', id)
+    if (error) return { ok: false, error: errorMessage(error, 'No se pudo guardar la fecha de cobro') }
+
+    revalidatePath('/agencia')
+    revalidatePath('/dashboard')
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: errorMessage(e, 'No se pudo guardar la fecha de cobro') }
+  }
+}
+
 export async function deleteTrabajo(id: string) {
   const supabase = await createClient()
   const { error } = await supabase.from('trabajos').delete().eq('id', id)
@@ -1684,7 +1713,11 @@ export async function getDashboardStats() {
   ] = await Promise.all([
     supabase.from('alumnos').select('*', { count: 'exact', head: true }).eq('estado', 'activo'),
     supabase.from('pagos_cursos').select('monto').gte('fecha_pago', primerDiaMes).lte('fecha_pago', ultimoDiaMes),
-    supabase.from('trabajos').select('monto_cobrado, estado, tipo').gte('fecha', `${currentMonth}-01`),
+    // Período por fecha_cobro ?? fecha
+    supabase
+      .from('trabajos')
+      .select('monto_cobrado, estado, tipo')
+      .or(`fecha_cobro.gte.${primerDiaMes},and(fecha_cobro.is.null,fecha.gte.${primerDiaMes})`),
     supabase.from('pagos_social_tv').select('*, clientes(monto_mensual)').eq('mes', currentMonth.split('-')[1]).eq('anio', currentYear),
     fetchAllRows((from, to) =>
       supabase
@@ -1747,7 +1780,10 @@ export async function getEvolucionMensual(cantidadMeses = 12) {
 
   const [{ data: pagosCursos }, { data: trabajos }, { data: pagosTV }] = await Promise.all([
     supabase.from('pagos_cursos').select('monto, fecha_pago').gte('fecha_pago', inicioISO),
-    supabase.from('trabajos').select('monto_cobrado, fecha').gte('fecha', inicioISO),
+    supabase
+      .from('trabajos')
+      .select('monto_cobrado, fecha, fecha_cobro')
+      .or(`fecha_cobro.gte.${inicioISO},and(fecha_cobro.is.null,fecha.gte.${inicioISO})`),
     supabase.from('pagos_social_tv').select('mes, anio, pagado, monto, monto_extra, clientes(monto_mensual)').gte('anio', inicioVentana.getFullYear()),
   ])
 
@@ -1775,7 +1811,7 @@ export async function getEvolucionMensual(cantidadMeses = 12) {
   }
 
   for (const t of trabajos ?? []) {
-    const idx = indicePorKey.get(keyDeFecha(t.fecha))
+    const idx = indicePorKey.get(keyDeFecha(t.fecha_cobro ?? t.fecha))
     if (idx !== undefined) buckets[idx].agencia += Number(t.monto_cobrado || 0)
   }
 
