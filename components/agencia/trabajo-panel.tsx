@@ -3,6 +3,7 @@
 import { X, Edit2, Calendar, CreditCard } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FechaCobroInput } from './fecha-cobro-input'
+import { EliminarTrabajoButton } from './eliminar-trabajo-button'
 import {
   Trabajo,
   formatARS,
@@ -20,6 +21,8 @@ interface TrabajoPanelProps {
   onEdit: () => void
   puedeEditarFechaCobro: boolean
   onFechaCobroChange: (id: string, fechaCobro: string | null) => void
+  puedeEliminar: boolean
+  onDelete: (id: string) => Promise<boolean>
 }
 
 export function TrabajoPanel({
@@ -28,6 +31,8 @@ export function TrabajoPanel({
   onEdit,
   puedeEditarFechaCobro,
   onFechaCobroChange,
+  puedeEliminar,
+  onDelete,
 }: TrabajoPanelProps) {
   if (!trabajo) return null
 
@@ -88,15 +93,20 @@ export function TrabajoPanel({
           </div>
         </div>
 
-        <Button
-          onClick={onEdit}
-          variant="outline"
-          size="sm"
-          className="mt-3 w-full border-[rgba(143,179,201,0.3)] text-[#8FB3C9] hover:bg-[#8FB3C9]/10"
-        >
-          <Edit2 className="w-4 h-4 mr-2" />
-          Editar trabajo
-        </Button>
+        <div className="mt-3 flex gap-2">
+          <Button
+            onClick={onEdit}
+            variant="outline"
+            size="sm"
+            className="flex-1 border-[rgba(143,179,201,0.3)] text-[#8FB3C9] hover:bg-[#8FB3C9]/10"
+          >
+            <Edit2 className="w-4 h-4 mr-2" />
+            Editar trabajo
+          </Button>
+          {puedeEliminar && (
+            <EliminarTrabajoButton trabajo={trabajo} onDelete={onDelete} className="flex-1" />
+          )}
+        </div>
       </div>
 
       {/* Content */}

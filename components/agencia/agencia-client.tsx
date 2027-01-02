@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Search, Eye, Building2 } from 'lucide-react'
-import { createTrabajo, updateTrabajo, createClienteAgencia } from '@/lib/actions'
+import { createTrabajo, updateTrabajo, createClienteAgencia, deleteTrabajo } from '@/lib/actions'
 import { hoyLocal } from '@/lib/utils'
 import { resumenPagoModelos, fechaPrincipalTrabajo } from '@/types/agencia'
 import { FechaCobroInput } from './fecha-cobro-input'
@@ -47,6 +47,7 @@ interface AgenciaClientProps {
   trabajos: Trabajo[]
   clientes: Cliente[]
   puedeEditarFechaCobro: boolean
+  puedeEliminar: boolean
 }
 
 type VistaActiva = 'trabajos' | 'clientes' | 'tipos'
@@ -55,6 +56,7 @@ export function AgenciaClient({
   trabajos: initialTrabajos,
   clientes: initialClientes,
   puedeEditarFechaCobro,
+  puedeEliminar,
 }: AgenciaClientProps) {
   const router = useRouter()
   const [vistaActiva, setVistaActiva] = useState<VistaActiva>('trabajos')
@@ -188,6 +190,23 @@ export function AgenciaClient({
       toast.error('Error al guardar el trabajo')
       router.refresh()
     }
+  }
+
+  const handleDeleteTrabajo = async (id: string): Promise<boolean> => {
+    try {
+      await deleteTrabajo(id)
+    } catch (err) {
+      console.error('[v0] Error al eliminar trabajo:', err)
+      toast.error('No se pudo eliminar el trabajo')
+      return false
+    }
+    toast.success('Trabajo eliminado')
+    setTrabajos((prev) => prev.filter((t) => t.id !== id))
+    setSelectedTrabajo(null)
+    setIsModalOpen(false)
+    setEditingTrabajo(null)
+    router.refresh()
+    return true
   }
 
   const handleNuevoTrabajoParaCliente = (clienteId: string) => {
@@ -619,6 +638,8 @@ export function AgenciaClient({
           onEdit={handleEditTrabajo}
           puedeEditarFechaCobro={puedeEditarFechaCobro}
           onFechaCobroChange={handleFechaCobroChange}
+          puedeEliminar={puedeEliminar}
+          onDelete={handleDeleteTrabajo}
         />
       )}
 
@@ -644,6 +665,8 @@ export function AgenciaClient({
         clientes={clientes}
         onSave={handleSaveTrabajo}
         preselectedClienteId={preselectedClienteId}
+        puedeEliminar={puedeEliminar}
+        onDelete={handleDeleteTrabajo}
       />
     </div>
   )

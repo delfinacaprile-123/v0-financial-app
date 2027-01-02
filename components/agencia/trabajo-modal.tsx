@@ -30,6 +30,7 @@ import {
   validarTrabajo,
 } from '@/types/agencia'
 import { hoyLocal } from '@/lib/utils'
+import { EliminarTrabajoButton } from './eliminar-trabajo-button'
 import { toast } from 'sonner'
 
 interface TrabajoModalProps {
@@ -39,6 +40,8 @@ interface TrabajoModalProps {
   clientes: Cliente[]
   onSave: (trabajo: Partial<Trabajo>, isNew: boolean) => void
   preselectedClienteId?: string
+  puedeEliminar?: boolean
+  onDelete?: (id: string) => Promise<boolean>
 }
 
 export function TrabajoModal({
@@ -48,6 +51,8 @@ export function TrabajoModal({
   clientes,
   onSave,
   preselectedClienteId,
+  puedeEliminar = false,
+  onDelete,
 }: TrabajoModalProps) {
   const [clienteId, setClienteId] = useState(trabajo?.cliente_id || preselectedClienteId || '')
   const [nuevoCliente, setNuevoCliente] = useState('')
@@ -470,7 +475,10 @@ export function TrabajoModal({
           </div>
 
           {/* Botones */}
-          <div className="flex gap-3 pt-4">
+          <div className="flex flex-wrap gap-3 pt-4">
+            {trabajo && puedeEliminar && onDelete && (
+              <EliminarTrabajoButton trabajo={trabajo} onDelete={onDelete} className="h-9" />
+            )}
             <Button
               type="button"
               variant="ghost"

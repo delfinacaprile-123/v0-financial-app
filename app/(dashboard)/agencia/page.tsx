@@ -64,6 +64,7 @@ export default async function AgenciaPage() {
         trabajos={trabajos}
         clientes={clientes}
         puedeEditarFechaCobro={puedeEditarFechaCobro}
+    puedeEliminar={puedeEditarFechaCobro}
       />
     </div>
   )
